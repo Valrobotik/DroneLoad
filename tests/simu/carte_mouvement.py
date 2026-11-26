@@ -2,11 +2,10 @@
 
 Par MQTT comme le dashboard (mission releve : enregistre ce que voit la caméra, en stationnaire ou vers un
 point envoyé par set_point pendant le relevé). Complète carte.py (stationnaire seulement) :
-1. passages au-dessus de l'ArUco 0 en ligne droite sans s'arrêter, à 0,5 puis 1 m/s (à 1 m/s, l'ArUco
-   peut être vu moins de vues_min fois et ne pas être placé : observation ; vitesse_max de
-   main_node réglée en vol ; drone penché,
-   marqueur au bord de l'image, pose prise à la réception de l'image alors que le drone a avancé), carte
-   vidée avant chaque passage, hors de vue de l'ArUco : le point n'est fait que d'images prises en mouvement.
+1. passage au-dessus de l'ArUco 0 en ligne droite sans s'arrêter (drone penché, marqueur au bord de
+   l'image, pose prise à la réception de l'image alors que le drone a avancé), à la vitesse du relevé
+   (vitesse_max, plafonnée à vitesse_detection ; vitesse réelle affichée, sans critère), carte
+   vidée avant le passage, hors de vue de l'ArUco : le point n'est fait que d'images prises en mouvement.
    Vérifie : ArUco 0 repéré, à moins d'ARUCO_MOUVEMENT_MAX de sa position dans voliere.sdf, EKF à moins de
    SUIVI_MAX de la vérité pendant le passage, aucune vue rejetée par le nœud carte ;
 2. retour au-dessus de l'ArUco par set_point, stationnaire : point à moins d'ARUCO_STATIONNAIRE_MAX ;
@@ -34,7 +33,8 @@ import subprocess
 import sys
 import time
 
-from commun import REPO, TAKEOFF_ALT, ClientMqtt, Etapes, Radio, depart_sdf, param_drone, ros2, set_uwb, set_vitesse
+from commun import REPO, TAKEOFF_ALT, ClientMqtt, Etapes, Radio, depart_sdf, param_drone, ros2, set_uwb
+from droneload_vol.missions.releve import DELAI_STABILISATION   # s : releve n'enregistre rien au début
 
 ARUCO_0 = depart_sdf()         # le drone part posé sur l'ArUco 0
 
@@ -47,9 +47,6 @@ RECHARGE_MAX = 0.01            # m : point rechargé à la même place
 CARTE_NODE = 'lib/droneload_vol/carte'   # motif pkill du processus du nœud carte
 PANNE = 5.0                    # s de panne d'UWB
 DELAI_RECALAGE = param_drone('main_node', 'delai_recalage')   # s
-VITESSES = (0.5, 1.0)          # m/s des passages
-VITESSE_DEFAUT = param_drone('main_node', 'vitesse_max')     # m/s, remise à la fin
-VITESSE_SURE = 0.5             # m/s : au-delà, l'ArUco peut ne pas être placé (observation seulement)
 
 
 def set_repere(repere):
@@ -132,36 +129,29 @@ def main():
         step('mode releve : ArUco 0 enregistré en stationnaire', test.attendre(lambda: test.aruco_0() is not None, 10))
 
         debut_logs = len(test.logs)
-        try:
-            for v in VITESSES:
-                step(f'vitesse des déplacements : {v} m/s', set_vitesse(v))
-                if not step('placé au début du passage, hors de vue de l\'ArUco', test.aller(x0, y0 - ELAN)[0]):
-                    break
-                test.commande('reset_carte')
-                if not test.attendre(lambda: test.carte == [], 5):
-                    continue
+        # Un seul passage, à la vitesse du relevé : il est plafonné à vitesse_detection, un passage
+        # demandé plus vite volerait pareil
+        if step('placé au début du passage, hors de vue de l\'ArUco', test.aller(x0, y0 - ELAN)[0]):
+            test.commande('reset_carte')
+            if test.attendre(lambda: test.carte == [], 5):
                 time.sleep(1.5)   # vérifie que rien n'est vu d'ici
                 step('carte vide avant le passage (ArUco hors de vue)', test.carte == [])
                 arrive, ecart, vitesse = test.aller(x0, y0 + AU_DELA)
-                if step(f'passage à {v} m/s au-dessus de l\'ArUco 0 (vitesse réelle max {vitesse:.2f} m/s)', arrive):
+                if step(f'passage au-dessus de l\'ArUco 0 (vitesse réelle max {vitesse:.2f} m/s)', arrive):
                     time.sleep(1.5)   # publication de la carte (1 Hz)
                     step(f'EKF suit la vérité pendant le passage (écart max {ecart:.2f} m < {SUIVI_MAX} m)',
                          ecart < SUIVI_MAX)
-                    if v > VITESSE_SURE and test.aruco_0() is None:
-                        # Au-delà de ~0,5 m/s à 1 m de haut, l'ArUco peut être vu moins de vues_min fois (champ
-                        # de ±0,3 m au sol, ~12 images/s) : pas placé. Limite connue, observée sans critère
-                        print(f'    OBSERVATION : à {v} m/s, ArUco 0 vu moins de vues_min fois : pas placé', flush=True)
-                    else:
-                        verifier_point(f'passage à {v} m/s', ARUCO_MOUVEMENT_MAX)
-        finally:
-            set_vitesse(VITESSE_DEFAUT)
+                    verifier_point('passage', ARUCO_MOUVEMENT_MAX)
         step('aucune vue rejetée par la carte (drone/logs)',
              not any('de la moyenne, ignorée' in log for log in test.logs[debut_logs:]))
 
         if step('retour au-dessus de l\'ArUco 0', test.aller(x0, y0)[0]):
             test.set_mode('releve')   # oublie le point : stationnaire
             test.commande('reset_carte')
-            time.sleep(5.0)
+            time.sleep(1.0)   # carte vidée
+            # rien d'enregistré pendant DELAI_STABILISATION, puis vues_min vues et publication de la carte (1 Hz)
+            test.attendre(lambda: test.aruco_0() is not None, DELAI_STABILISATION + 7)
+            time.sleep(2.0)   # quelques vues de plus dans la moyenne
             avant = verifier_point('stationnaire', ARUCO_STATIONNAIRE_MAX)
 
             def vues():

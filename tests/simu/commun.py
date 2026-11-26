@@ -10,6 +10,7 @@ import os
 import socket
 import struct
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -20,6 +21,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 SDF = REPO / 'sim' / 'worlds' / 'voliere.sdf'
 DRONE_YAML = REPO / 'drone' / 'src' / 'droneload_bringup' / 'config' / 'drone.yaml'
+sys.path.insert(0, str(REPO / 'drone' / 'src' / 'droneload_vol'))   # constantes des missions (sans ROS)
 BROKER = ('127.0.0.1', 1883)
 
 
@@ -171,16 +173,12 @@ def set_uwb(actif):
     return ros2('param', 'set', '/uwb_sim', 'actif', 'true' if actif else 'false')
 
 
-def set_vitesse(v):
-    """Vitesse maximale des missions deplacement et releve (vitesse_max de main_node, modifiable en vol)."""
-    return ros2('param', 'set', '/main_node', 'vitesse_max', str(float(v)))
-
-
 class ClientMqtt:
     """Le drone vu du dashboard : télémétrie, logs, position, carte ; commandes sur drone/cmd.
 
     Attributs mis à jour par MQTT : telemetry (dict), position (drone/position), carte (drone/carte),
-    logs et heures_logs (time.monotonic() de réception). Les logs et les changements d'état de mission
+    logs et heures_logs (time.monotonic() de réception), historique_position ((time.monotonic(),
+    message) de chaque drone/position). Les logs et les changements d'état de mission
     sont affichés.
     """
 
@@ -188,6 +186,7 @@ class ClientMqtt:
         self.telemetry = None
         self.position = None
         self.carte = None
+        self.historique_position = []
         self.logs = []
         self.heures_logs = []
         self.afficher_logs = afficher_logs
@@ -216,6 +215,7 @@ class ClientMqtt:
             self.telemetry = data
         elif msg.topic == 'drone/position':
             self.position = data
+            self.historique_position.append((time.monotonic(), data))
         else:
             self.carte = data
 
@@ -253,6 +253,15 @@ class ClientMqtt:
             return None
         return math.dist((p['ekf']['x'] + decalage[0], p['ekf']['y'] + decalage[1]),
                          (p['verite']['x'], p['verite']['y']))
+
+    def erreur_ekf_moyenne(self, decalage=(0.0, 0.0), depuis=0.0):
+        """Erreur EKF - vérité (dx, dy) moyenne des messages drone/position reçus depuis time.monotonic() = depuis,
+        ou None sans message."""
+        erreurs = [(d['ekf']['x'] + decalage[0] - d['verite']['x'], d['ekf']['y'] + decalage[1] - d['verite']['y'])
+                   for h, d in self.historique_position if h >= depuis and d.get('ekf') and d.get('verite')]
+        if not erreurs:
+            return None
+        return sum(e[0] for e in erreurs) / len(erreurs), sum(e[1] for e in erreurs) / len(erreurs)
 
     def heure_log(self, motif, depuis=0):
         """time.monotonic() de réception du premier log contenant motif (à partir de l'indice depuis), ou None."""

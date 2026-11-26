@@ -52,6 +52,7 @@ class MainNode(Node):
         self.declare_parameter('delai_position', 30.0)  # s de perte de position avant d'abandonner la mission
         self.declare_parameter('vitesse_max', 0.5)      # m/s, missions deplacement et releve (modifiable en vol)
         self.declare_parameter('precision', 0.1)        # m, missions deplacement et releve
+        self.declare_parameter('vitesse_detection', 0.5)   # m/s, plafond des missions qui détectent en avançant (releve)
 
         log = self.get_logger()
         self.drone = MavrosDrone(self, tuple(self.get_parameter('ekf_origin').value),
@@ -65,7 +66,8 @@ class MainNode(Node):
         declarer_parametres(self)
         self.carte = CarteClient(self, self.drone)
         self.releve = Releve(log, self.carte, self.get_parameter('vitesse_max').value,
-                             self.get_parameter('precision').value)
+                             self.get_parameter('precision').value,
+                             self.get_parameter('vitesse_detection').value)
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
@@ -173,14 +175,17 @@ class MainNode(Node):
         self.drone.hover()
 
     def _on_parametres(self, parametres):
-        """vitesse_max modifiable en vol (ros2 param set /main_node vitesse_max 1.0) : missions deplacement, releve."""
+        """vitesse_max modifiable en vol (ros2 param set /main_node vitesse_max 1.0) : missions deplacement, releve
+        (plafonnée à vitesse_detection)."""
         for p in parametres:
             if p.name == 'vitesse_max':
                 if not isinstance(p.value, (int, float)) or p.value <= 0:
                     return SetParametersResult(successful=False, reason='vitesse_max > 0 en m/s')
-                for deplacement in (self.deplacement, self.releve.deplacement):
-                    deplacement.vitesse_max = float(p.value)
-                self.get_logger().info(f'Vitesse maximale des déplacements : {p.value:.2f} m/s')
+                self.deplacement.vitesse_max = float(p.value)
+                self.releve.set_vitesse_max(float(p.value))
+                self.get_logger().info(f'Vitesse maximale des déplacements : {p.value:.2f} m/s'
+                                       + (f' (relevé : {self.releve.vitesse_detection:.2f} m/s au plus)'
+                                          if p.value > self.releve.vitesse_detection else ''))
         return SetParametersResult(successful=True)
 
     def _reprise_pilote(self):

@@ -5,7 +5,7 @@ Piloté par MQTT comme le dashboard (set_point, set_mode), observé par ROS 2 (/
 1. décollage, déplacement à 1,5 m du départ (y croissant, dans la zone A : la fenêtre est devant le
    départ en x) : ARRIVE, vraie position à moins de 0,2 m du point ;
 2. retour au départ avec 5 s de panne d'UWB en route : POSITION_PERDUE en moins de 2 s, drone arrêté
-   (vitesse réelle < 0,15 m/s) et toujours en vol ; UWB revenu : reprise après delai_recalage (3 s, l'EKF
+   (vitesse réelle < 0,3 m/s) et toujours en vol ; UWB revenu : reprise après delai_recalage (3 s, l'EKF
    se recale), ARRIVE à moins de 0,2 m ;
 3. nouveau déplacement avec 35 s de panne : POSITION_PERDUE puis ABANDON vers 30 s (delai_position),
    drone toujours en GUIDED et arrêté ; UWB revenu : l'état reste ABANDON (pas de reprise seule) ;
@@ -37,7 +37,8 @@ from commun import ClientMqtt, Etapes, Radio, attendre, entier, param_drone, ver
 DISTANCE = 1.5          # m entre le départ et le point visé
 PRECISION = 0.2         # m : vraie position au point visé
 PRECISION_FLUX = 0.5    # m : au flux optique seul (sans UWB), la position de l'EKF dérive
-VITESSE_ARRET = 0.15    # m/s : drone arrêté pendant la perte de position
+VITESSE_ARRET = 0.3     # m/s : drone arrêté (stationnaire : 0,10 à 0,16 m/s avec le bruit du flux simulé ;
+                        # mission qui repart : vitesse_max, 0,5 m/s)
 DETECTION_MAX = 2.0     # s entre la coupure de l'UWB et POSITION_PERDUE (delai_source 1 s)
 PANNE_COURTE = 5.0      # s
 DELAI_POSITION = param_drone('main_node', 'delai_position')   # s (temps de simulation, comme main_node)
