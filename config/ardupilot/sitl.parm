@@ -82,11 +82,15 @@ SIM_FLOW_POS_X   -0.1   # m, = FLOW_POS_X (MTF-01P 10 cm en arrière du centre, 
 # du drone, pas du sol (sol vu 0,195 m trop haut : drone posé à z = 0,195 dans voliere.sdf). Mesuré dans le
 # dataflash : flux 3 fois trop fort à 0,25 m, 15 % à 1 m, d'où +10 à +18 cm d'erreur de l'EKF au décollage.
 # Compensé par la position verticale du capteur simulé (vers le bas, en m) : 0,145 au-dessus de l'origine
-# = 0,195 (départ) - 0,05 (lidar de model.sdf sous l'origine). À recalculer si l'un des deux change.
+# = 0,195 (départ) - 0,05 (lidar de model.sdf sous l'origine). À recalculer si l'un des deux change
+# (sim/tools/generate_voliere.py refuse de générer le monde si la valeur ne correspond pas).
 # Effet de bord : le capteur simulé est au-dessus de l'origine pour le bras de levier (2 cm/s à 0,1 rad/s).
 SIM_FLOW_POS_Z   -0.145
 SIM_FLOW_RATE    100    # Hz, sortie du MTF-01P (fiche du constructeur ; défaut du SITL : 10)
-SIM_FLOW_DELAY   10     # ms, = EK3_FLOW_DELAY (vraie latence du MTF-01P à mesurer)
+# Retard du flux simulé, en NOMBRE DE MESURES (documenté en ms, mais AP_OpticalFlow_SITL retient les
+# mesures dans une file) : 1 mesure à SIM_FLOW_RATE 100 Hz = 10 ms = EK3_FLOW_DELAY (vraie latence du
+# MTF-01P à mesurer). À recalculer si SIM_FLOW_RATE change ; 20 mesures au plus.
+SIM_FLOW_DELAY   1
 # Bruit du flux, rad/s par mesure à SIM_FLOW_RATE : amplitude d'un bruit UNIFORME (rand_float, -1 à 1), écart-type
 # = 0,58 x la valeur. 0,10 (écart-type 0,058), deux fois le défaut du SITL, pour une simu un peu pessimiste tant que
 # le bruit du MTF-01P n'est pas mesuré : écart-type de OF.flowX - OF.bodyX en stationnaire dans un dataflash de la

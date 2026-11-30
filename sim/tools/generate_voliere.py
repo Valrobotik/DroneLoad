@@ -12,9 +12,13 @@ la zone C), y vers la gauche, z vers le haut. Le poste de pilotage est derrière
 la droite du pilote est -y.
 """
 import math
+import re
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "worlds" / "voliere.sdf"
+SIM = Path(__file__).resolve().parent.parent
+OUT = SIM / "worlds" / "voliere.sdf"
+MODELE_DRONE = SIM / "models" / "droneload_drone" / "model.sdf"
+SITL_PARM = SIM.parent / "config" / "ardupilot" / "sitl.parm"
 
 # Terrain de jeu : bande rouge vers l'intérieur, blanche vers l'extérieur
 TERRAIN_X, TERRAIN_Y = 8.0, 5.0
@@ -24,6 +28,7 @@ LIGNE = 0.05              # largeur des lignes au sol
 ZONE_A_X = -2.9           # limite de la zone A vers la zone B
 ZONE_A_Y = 0.0            # limite de la zone A vers la gauche du pilote
 ARUCO_0 = (-3.45, -1.25)  # centre de la zone A, drone posé dessus au départ
+DRONE_Z = 0.195           # hauteur de l'origine du drone posé (compensée par SIM_FLOW_POS_Z, voir verifier_flux)
 
 # Limite B / C : blanc côté B, bleu côté C, sur toute la largeur du terrain
 LIMITE_BC_X = 0.95
@@ -293,13 +298,28 @@ ENTETE = f"""<?xml version="1.0" ?>
     <include>
       <uri>model://droneload_drone</uri>
       <name>drone</name>
-      <pose>{ARUCO_0[0]:g} {ARUCO_0[1]:g} 0.195 0 0 0</pose>
+      <pose>{ARUCO_0[0]:g} {ARUCO_0[1]:g} {DRONE_Z:g} 0 0 0</pose>
     </include>
 
 """
 
 
+def verifier_flux():
+    """SIM_FLOW_POS_Z de sitl.parm compense le SITL, qui calcule le flux optique avec la hauteur au-dessus du
+    point de départ et non du sol : il doit valoir -(DRONE_Z + z du lidar dans model.sdf). Arrête le script
+    sinon (sans cela, flux faux et EKF décalé au décollage)."""
+    lidar = re.search(r'<link name="lidar_link">\s*<pose>([^<]+)</pose>', MODELE_DRONE.read_text())
+    parm = re.search(r"^SIM_FLOW_POS_Z\s+(\S+)", SITL_PARM.read_text(), re.MULTILINE)
+    if not lidar or not parm:
+        raise SystemExit(f"lidar_link de {MODELE_DRONE} ou SIM_FLOW_POS_Z de {SITL_PARM} introuvable")
+    attendu = -(DRONE_Z + float(lidar.group(1).split()[2]))
+    if abs(float(parm.group(1)) - attendu) > 0.001:
+        raise SystemExit(f"SIM_FLOW_POS_Z vaut {parm.group(1)} dans {SITL_PARM}, il doit valoir {attendu:.3f} "
+                         f"(-(DRONE_Z + z du lidar)) : le corriger, puis relancer ce script")
+
+
 def main():
+    verifier_flux()
     sdf = ENTETE
     sdf += modele("marquages_sol", marquages_sol())
     sdf += modele("passage_sur", passage_sur())
