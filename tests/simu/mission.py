@@ -1,6 +1,6 @@
 """Test de mission de bout en bout : commandes MQTT comme le dashboard, contrôle par ROS 2.
 
-Deux cycles : takeoff (1 m au lidar) -> attente stable 5 s -> land (désarmé). Le 2e cycle vérifie
+Deux cycles : takeoff (1 m au-dessus du départ) -> attente stable 5 s -> land (désarmé). Le 2e cycle vérifie
 que les missions repartent du début à chaque demande. Pendant l'attente du 1er cycle, le drone est
 au-dessus de l'ArUco 0 (au sol) : sa pose (nœud aruco) doit donner la hauteur du lidar.
 
@@ -26,7 +26,7 @@ from sensor_msgs.msg import Range
 from std_msgs.msg import String
 from vision_msgs.msg import Detection3DArray
 
-from commun import TAKEOFF_ALT, ClientMqtt, Etapes, Radio, attendre, position_sdf
+from commun import TAKEOFF_ALT, TAKEOFF_LIDAR, ClientMqtt, Etapes, Radio, attendre, position_sdf
 
 ALT_TOLERANCE = 0.2    # m
 HOLD_TIME = 5.0        # s en attente
@@ -99,7 +99,7 @@ class MissionTest(Node):
         return attendre(condition, timeout, spin=lambda: rclpy.spin_once(self, timeout_sec=0.1))
 
     def at_alt(self):
-        return self.height is not None and abs(self.height - TAKEOFF_ALT) < ALT_TOLERANCE
+        return self.height is not None and abs(self.height - TAKEOFF_LIDAR) < ALT_TOLERANCE
 
     def holds_alt(self, duration):
         start = time.monotonic()

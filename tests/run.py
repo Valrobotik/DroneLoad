@@ -50,7 +50,7 @@ class Test:
 
 
 TESTS = {
-    'unitaires': Test('changements de repère de la carte, sans ROS ni simu (pytest)'),
+    'unitaires': Test('changements de repère de la carte, réglage de la hauteur, sans ROS ni simu (pytest)'),
     'smoke': Test('autopilote seul : MAVROS, capteurs, décollage, stationnaire, atterrissage',
                   'python3 tests/simu/smoke.py', drone=False),
     'mission': Test('code du drone : 2 cycles décollage / attente / atterrissage par MQTT, ArUco 0',
@@ -61,16 +61,24 @@ TESTS = {
                             'redémarrage', 'python3 tests/simu/carte_mouvement.py', conteneur='drone', uwb=True),
     'position': Test('perte de position en mission : pause, recalage, abandon, reprise en main par le pilote',
                      'python3 tests/simu/position.py', uwb=True),
-    'uwb': Test('position UWB dans l\'EKF : stationnaire, sauts, carrés, pannes, jeu de sources 2',
+    'uwb': Test('position UWB dans l\'EKF : stationnaire, sauts, carrés, pannes, jeu de secours 3',
                 'python3 tests/simu/uwb.py', uwb=True),
     'uwb_cap': Test('position UWB, drone tourné de 90° au départ : EKF au bon endroit (cap non fourni par l\'UWB)',
                     'python3 tests/simu/uwb.py --court', uwb=True, cap=90),
+    'hauteur': Test('hauteur de vol et capteur (lidar, baromètre, RC9, lidar coupé), sans UWB',
+                    'python3 tests/simu/hauteur.py', uwb=False),
+    'hauteur_uwb': Test('hauteur de vol et capteur, avec l\'UWB', 'python3 tests/simu/hauteur.py', uwb=True),
+    'hauteur_outil': Test('outil Hauteur seul : correction, passage de fenêtre, baromètre en panne, sans UWB',
+                          'python3 tests/simu/hauteur_outil.py', uwb=False, drone=False),
+    'hauteur_outil_uwb': Test('outil Hauteur seul, avec l\'UWB', 'python3 tests/simu/hauteur_outil.py',
+                              uwb=True, drone=False),
     'uwb_pilote': Test('pilote du tag UWB contre un faux tag (sans Gazebo)',
                        '. drone/install/setup.bash && python3 tests/simu/uwb_pilote.py', reset=False),
 }
 SUITES = {
-    'base': ['unitaires', 'smoke', 'mission', 'carte'],
-    'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'uwb_pilote'],
+    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil'],
+    'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'hauteur_uwb', 'hauteur_outil_uwb',
+                 'uwb_pilote'],
 }
 SUITES['tout'] = SUITES['base'] + SUITES['avec_uwb']
 

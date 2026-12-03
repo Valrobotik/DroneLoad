@@ -24,12 +24,12 @@ from geometry_msgs.msg import Point
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Float32, String
 from vision_msgs.msg import Detection2DArray
 
 from .carte_client import CarteClient, declarer_parametres
 from .mavros import MavrosDrone
-from .missions import Atterrissage, Decollage, Deplacement, Epreuve1, Releve, run_epreuve2
+from .missions import Atterrissage, Decollage, Deplacement, Epreuve1, Hauteur, Releve, run_epreuve2
 
 MODES_SANS_MISSION = ('attente', 'epreuve2')   # modes traités directement par _step
 # Modes que la reprise en main par le pilote n'arrête pas : takeoff passe lui-même en GUIDED, land en LAND
@@ -54,20 +54,31 @@ class MainNode(Node):
         self.declare_parameter('precision', 0.1)        # m, missions deplacement et releve
         self.declare_parameter('vitesse_detection', 0.5)   # m/s, plafond des missions qui détectent en avançant (releve)
 
+        self.declare_parameter('source_hauteur', 'lidar')   # capteur de hauteur de l'EKF au démarrage : lidar ou baro
+        self.declare_parameter('hauteur_min', 0.5)      # m au-dessus du départ
+        self.declare_parameter('hauteur_max', 2.0)      # m au-dessus du départ
+        self.declare_parameter('retard_camera_avant', 0.0)   # s entre la prise de l'image et sa réception
+
         log = self.get_logger()
+        source = self.get_parameter('source_hauteur').value
+        if source not in ('lidar', 'baro'):
+            log.error(f'source_hauteur inconnue : {source}, lidar utilisé')
+            source = 'lidar'
+        bornes = (self.get_parameter('hauteur_min').value, self.get_parameter('hauteur_max').value)
         self.drone = MavrosDrone(self, tuple(self.get_parameter('ekf_origin').value),
                                  self.get_parameter('delai_source').value,
-                                 self.get_parameter('delai_recalage').value)
+                                 self.get_parameter('delai_recalage').value, source,
+                                 self.get_parameter('retard_camera_avant').value)
         self.delai_position = self.get_parameter('delai_position').value
         self.deplacement = Deplacement(log, self.get_parameter('vitesse_max').value,
-                                       self.get_parameter('precision').value)
+                                       self.get_parameter('precision').value, Hauteur(log, *bornes))
         self.perte_position = None   # heure du début de la perte de position (mission en pause)
         self.abandon = False
         declarer_parametres(self)
         self.carte = CarteClient(self, self.drone)
         self.releve = Releve(log, self.carte, self.get_parameter('vitesse_max').value,
                              self.get_parameter('precision').value,
-                             self.get_parameter('vitesse_detection').value)
+                             self.get_parameter('vitesse_detection').value, Hauteur(log, *bornes))
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
@@ -93,6 +104,8 @@ class MainNode(Node):
         self.create_subscription(String, '/mission/mode', self._on_mode, LATCHED)
         self.create_subscription(String, '/mission/target_class', self._on_target_class, LATCHED)
         self.create_subscription(Point, '/mission/target_point', self._on_target_point, LATCHED)
+        # Capteur de hauteur par défaut, jusqu'au redémarrage (désarmé seulement)
+        self.create_subscription(String, '/hauteur/source_defaut', self._on_source_defaut, 10)
         self.create_subscription(Detection2DArray, '/detections', self._on_detections,
                                  qos_profile_sensor_data)
         self.state_pub = self.create_publisher(String, '/mission/state', LATCHED)
@@ -100,6 +113,10 @@ class MainNode(Node):
         # Position jugée fiable (get_position non None), à chaque tick : le nœud carte refuse tout point
         # enregistré sans (y compris par des nœuds hors de main_node, ex. caméra avant)
         self.fiable_pub = self.create_publisher(Bool, '/position/fiable', 10)
+
+        # Hauteur jugée fiable (NaN sinon) et capteur utilisé par l'EKF (vide si inconnu) : télémétrie
+        self.hauteur_pub = self.create_publisher(Float32, '/hauteur/ekf', 10)
+        self.source_pub = self.create_publisher(String, '/hauteur/source', 10)
 
         self.add_on_set_parameters_callback(self._on_parametres)
         self.create_timer(1.0 / self.get_parameter('rate').value, self._tick)
@@ -114,6 +131,7 @@ class MainNode(Node):
         self.mode = msg.data
         for mission in self.missions.values():
             mission.reset()
+        self.drone.source_par_defaut(nouvelle_mission=True)
         self.perte_position = None
         self.abandon = False
         self.guided_vu = False
@@ -128,12 +146,19 @@ class MainNode(Node):
         self.epreuve1.reset()
 
     def _on_target_point(self, msg):
-        self.deplacement.set_point(msg.x, msg.y)
-        self.get_logger().info(f'Point visé : ({msg.x:.2f}, {msg.y:.2f})')
+        z = msg.z if msg.z > 0 else None   # 0 : hauteur actuelle gardée
+        self.deplacement.set_point(msg.x, msg.y, z)
+        self.get_logger().info(f'Point visé : ({msg.x:.2f}, {msg.y:.2f})' + (f' à {z:.2f} m' if z else ''))
         if self.mode == 'deplacement':
             self.deplacement.reset()
         elif self.mode == 'releve':   # point envoyé pendant le relevé seulement (Releve.reset l'oublie)
-            self.releve.set_point(msg.x, msg.y)
+            self.releve.set_point(msg.x, msg.y, z)
+
+    def _on_source_defaut(self, msg):
+        if self.drone.set_source_defaut(msg.data):
+            self.get_logger().info(f'Capteur de hauteur par défaut : {msg.data} (jusqu\'au redémarrage)')
+        else:
+            self.get_logger().warning(f'Capteur de hauteur refusé (drone armé ou nom inconnu) : {msg.data}')
 
     def _position_ok(self, now):
         """Pause ou abandon d'une mission qui a besoin de la position ; vrai si elle peut avancer."""
@@ -202,16 +227,21 @@ class MainNode(Node):
         self.guided_vu = False
         for mission in self.missions.values():
             mission.reset()
+        self.drone.source_par_defaut(nouvelle_mission=False)
         return True
 
     def _tick(self):
         # Une erreur dans une mission ne doit pas tuer le nœud : le drone reste en stationnaire
         try:
             self.fiable_pub.publish(Bool(data=self.drone.get_position() is not None))
+            hauteur = self.drone.get_hauteur()
+            self.hauteur_pub.publish(Float32(data=float('nan') if hauteur is None else float(hauteur)))
+            self.source_pub.publish(String(data=self.drone.source_hauteur or ''))
             self._step()
         except Exception as e:
             self.get_logger().error(f'Erreur dans la mission {self.mode} : {e!r}, stationnaire',
                                     throttle_duration_sec=1.0)
+            self.drone.source_par_defaut(nouvelle_mission=False)
             self._hover()
 
     def _step(self):
@@ -243,6 +273,8 @@ class MainNode(Node):
         full_state = f'{self.mode}:{state}'
         if full_state != self.published_state:
             self.published_state = full_state
+            if state in ('ECHEC', 'ABANDON'):   # mission arrêtée avant d'avoir rendu le capteur de hauteur
+                drone.source_par_defaut(nouvelle_mission=False)
             self.state_pub.publish(String(data=full_state))
 
 

@@ -2,8 +2,8 @@
 
 Protocole du code 2026 (l'ESP32 n'a rien à changer), complété pour ground/ (set_point, carte,
 position_fiable dans la télémétrie) :
-- drone/cmd (JSON {"action": ...}) : set_mode, set_class, set_point (x, y en m, repère de l'EKF,
-  mission deplacement), set_hook, arm, disarm ;
+- drone/cmd (JSON {"action": ...}) : set_mode, set_class, set_point (x, y en m, repère de l'EKF, z facultatif : m au-dessus
+  du départ ; mission deplacement), set_source (lidar ou baro, désarmé), set_hook, arm, disarm ;
 - drone/system : reboot, restart_script, shutdown, reboot_fcu (Pixhawk) (refusés drone armé) ;
 - robot/ping : heartbeat de l'ESP32 (déconnecté après 4 s sans ping) ;
 - publiés : drone/logs (texte) et drone/telemetry (JSON, toutes les secondes) ;
@@ -36,10 +36,11 @@ from rcl_interfaces.msg import Log
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from sensor_msgs.msg import BatteryState, CameraInfo, Range
-from std_msgs.msg import Bool, Empty, String
+from std_msgs.msg import Bool, Empty, Float32, String
 from vision_msgs.msg import Detection2DArray
 
 ESP_TIMEOUT = 4.0     # s sans ping avant de considérer l'ESP32 déconnecté
+SOURCES_HAUTEUR = ('lidar', 'baro')
 HEIGHT_MAX_AGE = 1.0  # s : au-delà, la hauteur lidar n'est plus affichée
 HOOK_MAX_AGE = 2.5    # s sans /hook/ready (publié chaque seconde) : nœud servo arrêté
 SYSTEM_DELAY = 0.5    # s laissées au message de partir vers le PC avant reboot, restart_script, shutdown
@@ -104,6 +105,7 @@ class MqttServer(Node):
         self.mode_pub = self.create_publisher(String, '/mission/mode', latched)
         self.class_pub = self.create_publisher(String, '/mission/target_class', latched)
         self.point_pub = self.create_publisher(Point, '/mission/target_point', latched)
+        self.source_pub = self.create_publisher(String, '/hauteur/source_defaut', 10)
         self.hook_pub = self.create_publisher(Bool, '/hook/cmd', 10)
         self.arming = self.create_client(CommandBool, '/mavros/cmd/arming')
         self.command = self.create_client(CommandLong, '/mavros/cmd/command')
@@ -127,6 +129,8 @@ class MqttServer(Node):
         self.create_subscription(PoseStamped, '/sim/drone/pose', self._on_verite, qos_profile_sensor_data)
         self.create_subscription(String, '/carte/json', self._on_carte, latched)
         self.create_subscription(Bool, '/position/fiable', self._on_position_fiable, 10)
+        self.create_subscription(Float32, '/hauteur/ekf', self._on_hauteur_ekf, 10)
+        self.create_subscription(String, '/hauteur/source', lambda m: setattr(self, 'source_hauteur', m.data), 10)
         self.create_subscription(String, '/carte/repere', self._on_repere, latched)
 
         self.current_mode = 'attente'
@@ -134,6 +138,9 @@ class MqttServer(Node):
         self.fcu = State()            # connected, armed, mode de l'autopilote (MAVROS)
         self.height = None
         self.height_time = 0.0
+        self.hauteur_ekf = math.nan   # publiée par main_node, NaN si elle n'est pas fiable
+        self.hauteur_ekf_time = 0.0
+        self.source_hauteur = ''
         self.flight_start = None      # time.monotonic() de l'armement, None drone désarmé
         self.flight_time = 0.0        # durée du dernier vol terminé (s)
         self.frames = 0               # images traitées par la vision depuis la dernière télémétrie
@@ -235,8 +242,21 @@ class MqttServer(Node):
             if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in (x, y)):
                 self.log_to_pc(f'Erreur : set_point sans x et y valides : {data}')
                 return
-            self.point_pub.publish(Point(x=float(x), y=float(y)))
-            self.log_to_pc(f'Point visé : ({x:.2f}, {y:.2f}) m')
+            z = data.get('z') or 0   # absent ou 0 : hauteur actuelle gardée
+            if not isinstance(z, (int, float)) or isinstance(z, bool) or not math.isfinite(z) or z < 0:
+                self.log_to_pc(f'Erreur : set_point avec un z invalide : {data}')
+                return
+            self.point_pub.publish(Point(x=float(x), y=float(y), z=float(z)))
+            self.log_to_pc(f'Point visé : ({x:.2f}, {y:.2f}) m' + (f', hauteur {z:.2f} m' if z else ''))
+        elif action == 'set_source':
+            source = data.get('source')
+            if source not in SOURCES_HAUTEUR:
+                self.log_to_pc(f'Erreur : set_source avec une source inconnue : {source}')
+            elif self.fcu.armed:
+                self.log_to_pc('Refusé : set_source impossible drone armé')
+            else:
+                self.source_pub.publish(String(data=source))
+                self.log_to_pc(f'Capteur de hauteur demandé : {source}')
         elif action == 'set_hook':
             state = data.get('state')
             if state not in HOOK_STATES:
@@ -335,6 +355,10 @@ class MqttServer(Node):
             self.height = msg.range
             self.height_time = time.monotonic()
 
+    def _on_hauteur_ekf(self, msg):
+        self.hauteur_ekf = msg.data
+        self.hauteur_ekf_time = time.monotonic()
+
     def _on_mission_state(self, msg):
         self.mission_state = msg.data
 
@@ -409,6 +433,7 @@ class MqttServer(Node):
             self.log_to_pc('ESP32 (robot sol) DÉCONNECTÉ (timeout)')
 
         fresh = time.monotonic() - self.height_time < HEIGHT_MAX_AGE
+        ekf_frais = time.monotonic() - self.hauteur_ekf_time < HEIGHT_MAX_AGE
         hook_alive = time.monotonic() - self.hook_ready_time < HOOK_MAX_AGE
         telemetry = {
             'fps': self.frames,
@@ -426,6 +451,9 @@ class MqttServer(Node):
             'fcu_mode': self.fcu.mode,
             'armed': self.fcu.armed,
             'height': round(self.height, 2) if fresh and self.height is not None else None,
+            # Hauteur de l'EKF (null : pas fiable ou main_node muet) et capteur utilisé (lidar, baro, null)
+            'hauteur_ekf': round(self.hauteur_ekf, 2) if ekf_frais and math.isfinite(self.hauteur_ekf) else None,
+            'source_hauteur': (self.source_hauteur or None) if ekf_frais else None,
             # Position jugée fiable par main_node (null : main_node muet)
             'position_fiable': self.position_fiable if time.monotonic() - self.position_fiable_time < POSITION_MAX_AGE else None,
             'batt_v': self.batt_v,

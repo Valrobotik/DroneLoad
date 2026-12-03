@@ -7,6 +7,7 @@ Le dossier du script est dans sys.path : `from commun import ...` suffit. Écrir
 import json
 import math
 import os
+import re
 import socket
 import struct
 import subprocess
@@ -33,6 +34,9 @@ def param_drone(noeud, nom):
 
 
 TAKEOFF_ALT = param_drone('main_node', 'takeoff_altitude')   # m, hauteur visée par la mission takeoff
+LIDAR_SOL = float(re.search(r'^RNGFND1_GNDCLR\s+(\S+)', (REPO / 'config' / 'ardupilot' / 'sitl.parm').read_text(),
+                            re.MULTILINE).group(1))   # m lus par le lidar drone posé
+TAKEOFF_LIDAR = TAKEOFF_ALT + LIDAR_SOL   # m lus par le lidar après takeoff
 # Config UWB attendue par tests/run.py (variable DRONELOAD_UWB : '1' avec, '0' sans) ; None : test lancé à la
 # main, il s'adapte à la config de la simu
 UWB_ATTENDU = {'1': True, '0': False}.get(os.environ.get('DRONELOAD_UWB', ''))
@@ -139,7 +143,7 @@ class Radio:
     jusqu'à son redémarrage (sim/scripts/reset_drone.sh le redémarre : valeurs par défaut du SITL).
 
     Voies (pixhawk.param, interieur.param) : 3 gaz, 6 modes (FLTMODE_CH), 8 kill motor (RC8_OPTION 31,
-    haut = moteurs coupés : laissé bas, relâché).
+    haut = moteurs coupés : laissé bas, relâché), 9 jeu de sources de l'EKF (RC9_OPTION 90 : bas par défaut).
     """
     ADRESSE = ('127.0.0.1', 5501)
     MODES = {'stabilize': 1000, 'flowhold': 1500, 'guided': 1800}   # positions 1, 4 et 6 de la voie 6
@@ -147,10 +151,11 @@ class Radio:
 
     def __init__(self):
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.rc9 = 1000    # jeu de sources de l'EKF : 1000 bas, 1500 milieu, 2000 haut
         self.mode = None   # dernière position envoyée (None : valeurs par défaut du SITL)
 
     def envoyer(self, mode, gaz=1000):
-        voies = [1500, 1500, gaz, 1500, 1800, self.MODES[mode], 1000, 1000] + [1000] * 8
+        voies = [1500, 1500, gaz, 1500, 1800, self.MODES[mode], 1000, 1000, self.rc9] + [1000] * 7
         # Plusieurs envois : UDP sans accusé, et la position doit rester stable le temps du debounce
         for _ in range(5):
             self.socket.sendto(struct.pack('<16H', *voies), self.ADRESSE)
@@ -164,8 +169,45 @@ class Radio:
             self.envoyer('stabilize')
         self.envoyer('guided')
 
+    def set_rc9(self, valeur):
+        self.rc9 = valeur
+        self.envoyer(self.mode or 'guided')
+
     def fermer(self):
         self.socket.close()
+
+
+class Pixhawk:
+    """Réglages de l'autopilote pendant un test ROS : paramètres et flux MAVLink (node : nœud rclpy du test)."""
+
+    def __init__(self, node):
+        from mavros_msgs.srv import MessageInterval, ParamSetV2
+        self.node, self.MessageInterval, self.ParamSetV2 = node, MessageInterval, ParamSetV2
+        self.params = node.create_client(ParamSetV2, '/mavros/param/set')
+        self.flux = node.create_client(MessageInterval, '/mavros/set_message_interval')
+
+    def _appel(self, client, requete, timeout=5.0):
+        import rclpy
+        if not client.wait_for_service(timeout_sec=timeout):
+            return None
+        future = client.call_async(requete)
+        attendre(future.done, timeout, spin=lambda: rclpy.spin_once(self.node, timeout_sec=0.02))
+        return future.result() if future.done() else None
+
+    def param(self, nom, valeur):
+        """Règle un paramètre (entier ou réel selon le type Python) ; vrai si accepté."""
+        from rcl_interfaces.msg import ParameterValue
+        v = (ParameterValue(type=2, integer_value=valeur) if isinstance(valeur, int)
+             else ParameterValue(type=3, double_value=valeur))
+        r = self._appel(self.params, self.ParamSetV2.Request(force_set=True, param_id=nom, value=v))
+        return r is not None and r.success
+
+    def lidar_flux(self, hz):
+        """Débit du message lidar vers la Pi (0 : Pi sans lidar ; MAVLink : intervalle -1)."""
+        return self._appel(self.flux, self.MessageInterval.Request(message_id=173, message_rate=float(hz) if hz else -1.0))
+
+
+SOL_VERITE = 0.195   # m : z de /sim/drone/pose, drone posé
 
 
 def set_uwb(actif):
@@ -226,8 +268,8 @@ class ClientMqtt:
     def set_mode(self, mode):
         self.commande('set_mode', mode=mode)
 
-    def set_point(self, x, y):
-        self.commande('set_point', x=float(x), y=float(y))
+    def set_point(self, x, y, z=None):
+        self.commande('set_point', x=float(x), y=float(y), **({} if z is None else {'z': float(z)}))
 
     # --- Lecture ---
     @property
@@ -240,7 +282,7 @@ class ClientMqtt:
 
     def en_vol(self, tolerance=0.2):
         t = self.telemetry or {}
-        return t.get('armed') and t.get('height') is not None and abs(t['height'] - TAKEOFF_ALT) < tolerance
+        return t.get('armed') and t.get('height') is not None and abs(t['height'] - TAKEOFF_LIDAR) < tolerance
 
     def point(self, genre, nom):
         """Point de la carte (drone/carte) ou None."""

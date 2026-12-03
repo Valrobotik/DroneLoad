@@ -16,6 +16,8 @@ VISO_DELAY_MS,50
 # Bruit de position de l'UWB (m) : poids donné à l'UWB face au flux optique
 VISO_POS_M_NSE,0.15
 # Sources EKF, jeu 1 : position UWB, en plus de la vitesse du flux optique et de la hauteur au lidar
-# (EK3_SRC1_VELXY 5 et EK3_SRC1_POSZ 2 d'interieur.param). Jeu 2 (voie RC9, secours en cas de panne d'UWB) :
-# celui d'interieur.param, flux optique + baromètre
+# (EK3_SRC1_VELXY 5 et EK3_SRC1_POSZ 2 d'interieur.param). Jeu 2 : même chose, hauteur au baromètre (fenêtre,
+# lidar en panne). Jeu 3 (RC9 en haut, secours en cas de panne d'UWB) : celui d'interieur.param, flux optique
+# + baromètre
 EK3_SRC1_POSXY,6
+EK3_SRC2_POSXY,6

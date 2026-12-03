@@ -31,9 +31,9 @@ def init_static_interface():
     print("=======================================================================")
     print(" [1] Mode ATTENTE      [2] Mode EPREUVE 1      [3] Mode EPREUVE 2")
     print(" [4] DÉCOLLAGE   [5] ATTERRISSAGE   [6] DÉPLACEMENT   [7] RELEVÉ")
-    print(" [O] OUVRIR CROCHET    [C] FERMER CROCHET    [G] Point visé (x,y)")
+    print(" [O] OUVRIR CROCHET    [C] FERMER CROCHET    [G] Point (x,y[,z])")
     print(" CIBLES IA : [F] Fleur  [V] Vache (cow)  [D] Chien (dog)  [M] Mouton")
-    print(" [S] Restart Script    [R] Reboot Pi           [P] Reboot Pixhawk")
+    print(" [S] Restart Script  [R] Reboot Pi  [P] Reboot Pixhawk  [H] Lidar/baro")
     print(" [X] Éteindre le Pi  [E] Effacer carte  [K] Carte précédente  [Q] Quitter")
     print("=======================================================================")
     print(" MISSION: ?               | FCU: ?                 | H: ?   | CROCHET: ?") # Ligne 11
@@ -65,6 +65,8 @@ def update_telemetry_ui():
             minutes, seconds = divmod(t['flight_time_sec'], 60)
             fcu += f" {minutes}:{seconds:02d}"
     height = f"{t['height']:.2f} m" if t.get("height") is not None else "?"
+    ekf = f"{t['hauteur_ekf']:.2f}" if t.get("hauteur_ekf") is not None else "?"
+    height += f" EKF {ekf} ({t.get('source_hauteur') or '?'})"
     # hook_ready : null = jamais reçu (drone plus ancien ou nœud servo pas encore lancé)
     crochet = {True: "OK", False: "HS"}.get(t.get("hook_ready"), "?")
     cam = t.get("cam_fps", "?")
@@ -154,12 +156,20 @@ while True:
     elif cmd == 'G':
         # Point visé en m, repère de l'EKF (celui de la carte) : mission deplacement, ou releve s'il est
         # envoyé pendant le relevé
-        print("\033[21;1H\033[K> Point visé x,y en m (repère de l'EKF, vide : annuler) ? ", end="", flush=True)
+        print("\033[21;1H\033[K> Point visé x,y ou x,y,z en m (repère de l'EKF, vide : annuler) ? ", end="", flush=True)
         try:
-            x, y = (float(v) for v in input().replace(' ', '').split(','))
-            client.publish("drone/cmd", json.dumps({"action": "set_point", "x": x, "y": y}))
+            x, y, *z = (float(v) for v in input().replace(' ', '').split(','))
+            if len(z) > 1:
+                raise ValueError
+            client.publish("drone/cmd", json.dumps({"action": "set_point", "x": x, "y": y, **({"z": z[0]} if z else {})}))
         except ValueError:
             pass
+        print("\033[21;1H\033[K> ", end="", flush=True)
+    elif cmd == 'H':
+        print("\033[21;1H\033[K> Capteur de hauteur, drone désarmé : L lidar, B baromètre (vide : annuler) ? ", end="", flush=True)
+        source = {'L': 'lidar', 'B': 'baro'}.get(input().strip().upper())
+        if source:
+            client.publish("drone/cmd", json.dumps({"action": "set_source", "source": source}))
         print("\033[21;1H\033[K> ", end="", flush=True)
     elif cmd == 'O':
         client.publish("drone/cmd", json.dumps({"action": "set_hook", "state": "hook_open"}))

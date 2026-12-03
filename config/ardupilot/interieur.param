@@ -12,12 +12,19 @@ EK3_SRC1_POSZ,2
 EK3_SRC1_VELXY,5
 EK3_SRC1_VELZ,0
 EK3_SRC1_YAW,1
-# Jeu 2 (voie RC9) : flux optique + baromètre
+# Jeu 2 (RC9 au milieu, ou choisi par le code : fenêtre, lidar en panne) : flux optique + baromètre ;
+# avec l'UWB, uwb.param y ajoute la position UWB
 EK3_SRC2_POSXY,0
 EK3_SRC2_POSZ,1
 EK3_SRC2_VELXY,5
 EK3_SRC2_VELZ,0
 EK3_SRC2_YAW,1
+# Jeu 3 (RC9 en haut) : secours du pilote, flux optique + baromètre, sans UWB
+EK3_SRC3_POSXY,0
+EK3_SRC3_POSZ,1
+EK3_SRC3_VELXY,5
+EK3_SRC3_VELZ,0
+EK3_SRC3_YAW,1
 # Mode de la voie 6, position 4 : FlowHold au lieu de Loiter (GPS) ; Guided en position 6 partout (pixhawk.param)
 FLTMODE4,22
 # Contrôles d'armement : tous sauf ceux du GPS (fix, configuration) ; ne jamais en sauter d'autres

@@ -15,7 +15,7 @@ même repère ENU que l'UWB simulé) :
 5. panne d'UWB de 30 s : OBSERVATION, sans critère (état affiché toutes les 5 s, messages de la Pixhawk) ;
    recalage vérifié si le drone vole encore, sinon les étapes suivantes sont sautées. Le flux optique
    simulé est presque parfait : la dérive en simu est optimiste par rapport au vol réel ;
-6. jeu de sources 2 de l'EKF (comme le switch RC9 : flux optique + baromètre), stationnaire 10 s, retour au jeu 1 ;
+6. jeu de sources 3 de l'EKF (secours, comme RC9 en haut : flux optique + baromètre), stationnaire 10 s, retour au jeu 1 ;
 7. atterrissage.
 Sans uwb.param (PARAM_UWB= : EKF au flux optique seul, pour comparer) : étape 1 seulement.
 
@@ -44,7 +44,7 @@ from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from sensor_msgs.msg import Range
 from std_msgs.msg import String
 
-from commun import TAKEOFF_ALT, ClientMqtt, Etapes, Radio, attendre, entier, param_drone, verifier_uwb, xy
+from commun import TAKEOFF_ALT, TAKEOFF_LIDAR, ClientMqtt, Etapes, Radio, attendre, entier, param_drone, verifier_uwb, xy
 
 ALT_TOLERANCE = 0.2     # m
 ALT_TOLERANCE_MOUVEMENT = 0.35   # m : le lidar mesure plus long quand le drone penche pour accélérer
@@ -53,7 +53,7 @@ PANNE_TIME = 5.0        # s
 PANNE_LONGUE = 30.0     # s
 SAUTS_TIME = 30.0       # s (long : une série de sauts de suite doit arriver, elle a déjà trompé le filtre)
 TAUX_SAUTS = 0.3        # proportion de mesures UWB décalées pendant l'étape des sauts
-SRC2_TIME = 10.0        # s
+SECOURS_TIME = 10.0        # s
 DERIVE_MAX = 0.3        # m : déplacement réel maximal en stationnaire
 DERIVE_PANNE_MAX = 0.5  # m : pendant la panne d'UWB (flux optique seul)
 SUIVI_MAX = 0.3         # m : écart de l'EKF à la vérité, autour de son décalage moyen
@@ -237,7 +237,7 @@ class UwbTest(Node):
         return reponse is not None and reponse.success
 
     def at_alt(self, tolerance=ALT_TOLERANCE):
-        return self.height is not None and abs(self.height - TAKEOFF_ALT) < tolerance
+        return self.height is not None and abs(self.height - TAKEOFF_LIDAR) < tolerance
 
     def observer(self, duree):
         """Stationnaire observé pendant duree : (en vol à la bonne hauteur tout du long, statistiques)."""
@@ -384,9 +384,9 @@ def main():
                           flush=True)
 
         if avec_uwb and ok:
-            if step('bascule sur le jeu de sources 2 (flux optique + baromètre)', node.source_set(2)):
-                ok, s = node.observer(SRC2_TIME)
-                if step(f'stationnaire {SRC2_TIME:.0f} s sur le jeu 2', ok):
+            if step('bascule sur le jeu de sources 3 (secours : flux optique + baromètre)', node.source_set(3)):
+                ok, s = node.observer(SECOURS_TIME)
+                if step(f'stationnaire {SECOURS_TIME:.0f} s sur le jeu 3', ok):
                     step(f'dérive réelle < {DERIVE_MAX} m', s['derive'] < DERIVE_MAX)
                 step('retour au jeu de sources 1 (UWB)', node.source_set(1))
                 node.wait_for(lambda: False, 5.0)
