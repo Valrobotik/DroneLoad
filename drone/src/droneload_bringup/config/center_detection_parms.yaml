@@ -1,0 +1,41 @@
+# Paramètres du nœud determine_center (droneload_vision) : centre des fenêtres par leurs ArUco.
+# Valeurs de la volière simulée (sim/worlds/voliere.sdf) ; à mesurer sur les vraies fenêtres.
+#
+# Une entrée par face de fenêtre (les marqueurs d'une face ne se voient que d'un côté) :
+#   largeur, hauteur : ouverture de la fenêtre (m)
+#   ids              : identifiants ArUco collés sur cette face
+#   offsets          : pour chaque id, dans le même ordre, (droite, haut) du centre du marqueur par
+#                      rapport au centre de la fenêtre, en m, vu de face (depuis le côté où on l'approche)
+# Deux marqueurs sont « en diagonale » si leurs offsets sont de signes opposés sur les deux axes.
+
+determine_center:
+  ros__parameters:
+    detections_topic: /aruco/front/detections   # detection_daruco, caméra avant
+    image_topic: /aruco/front/annotated          # image sur laquelle le centre est dessiné
+    camera_info_topic: /stereo/camera_info       # calibration de la caméra avant (projection du centre)
+
+    fenetres: [fenetre_1_ouest, fenetre_1_est, fenetre_2_ouest, fenetre_2_est]
+
+    # Fenêtre 1 : un marqueur à chaque coin, sur chaque face
+    fenetre_1_ouest:     # vue depuis x < -3 (en regardant vers +x)
+      largeur: 1.0
+      hauteur: 1.0
+      ids: [4, 5, 6, 7]
+      offsets: [-0.65, -0.65,   -0.65, 0.65,   0.65, 0.65,   0.65, -0.65]
+    fenetre_1_est:       # vue depuis x > -3 (en regardant vers -x)
+      largeur: 1.0
+      hauteur: 1.0
+      ids: [8, 9, 10, 11]
+      offsets: [-0.65, -0.65,   -0.65, 0.65,   0.65, 0.65,   0.65, -0.65]
+
+    # Fenêtre 2 : deux marqueurs par face, du même côté : jamais de diagonale, donc toujours le cas 1
+    fenetre_2_ouest:
+      largeur: 1.0
+      hauteur: 1.0
+      ids: [12, 13]
+      offsets: [0.65, -0.65,   0.65, 0.65]
+    fenetre_2_est:
+      largeur: 1.0
+      hauteur: 1.0
+      ids: [14, 15]
+      offsets: [0.65, -0.65,   0.65, 0.65]

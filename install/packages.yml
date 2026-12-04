@@ -17,6 +17,7 @@ commun:
     - python3-psutil          # télémétrie CPU/RAM
     - gstreamer1.0-tools
     - gstreamer1.0-plugins-good   # jpegenc, rtpjpegpay, udpsink : flux vidéo vers le PC
+    - python3-pyqt5           # station sol graphique (drone/src/ground_control), lancée depuis companion
   pip:                        # torch (version CPU) est installé à part par le rôle common
     - paho-mqtt==2.1.0        # MQTT (dashboard, robot ESP32)
     - pymavlink==2.4.50       # MAVLink (scripts de débogage)
@@ -32,6 +33,7 @@ pi:
     - gstreamer1.0-libcamera      # libcamerasrc de camera.py ; libcamera 0.2 d'Ubuntu 24.04 : PAS de Pi 5 (ipa_rpi_pisp absent)
     - libcamera-tools
     - ros-{{ ros_distro }}-camera-ros   # libcamera 0.7 avec le Pi 5 (pisp, imx708) ; à essayer sur la Pi pour remplacer camera.py
+    - ros-{{ ros_distro }}-realsense2-camera   # caméra de profondeur Intel RealSense (/stereo/...), tire librealsense2
     - python3-lgpio           # servos (gpiozero sur Pi 5)
     - iw                      # wifi sans économie d'énergie (règle udev du rôle pi)
   pip:

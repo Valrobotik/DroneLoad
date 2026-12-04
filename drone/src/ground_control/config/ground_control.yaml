@@ -1,0 +1,7 @@
+# Paramètres de la station sol et du faux drone.
+# broker_ip : broker MQTT du drone. Simu : 127.0.0.1 (service mqtt) ; drone réel : IP de la Pi
+# (comme --broker de ground/dashboard.py). L'argument broker_ip:= du launch l'emporte.
+/**:
+  ros__parameters:
+    broker_ip: 127.0.0.1
+    broker_port: 1883

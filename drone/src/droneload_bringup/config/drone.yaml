@@ -20,10 +20,14 @@ vision:
     backend: ultralytics          # hailo : AI HAT, pas encore disponible (#27)
     confidence: 0.5
 
-aruco:
+detection_daruco:
   ros__parameters:
     dictionary: DICT_4X4_50
     marker_size: 0.20             # m, côté du carré noir (volière simulée : 20 cm ; à mesurer sur les vrais)
+    # Caméra avant (-> /aruco/front/...) : topics du bridge en simu ; sur le drone, ceux du driver RealSense
+    front_enabled: true
+    front_image: /stereo/color/image_raw
+    front_camera_info: /stereo/camera_info
 
 gstream:
   ros__parameters:

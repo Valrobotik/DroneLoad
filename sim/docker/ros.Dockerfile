@@ -29,5 +29,5 @@ ARG TARGETARCH
 RUN apt-get update \
     && curl -fsSL -o /tmp/kasmvnc.deb \
        "https://github.com/kasmtech/KasmVNC/releases/download/v${KASMVNC_VERSION}/kasmvncserver_ubuntu_noble_${KASMVNC_VERSION}_${TARGETARCH}.deb" \
-    && apt-get install -y --no-install-recommends /tmp/kasmvnc.deb openbox \
+    && apt-get install -y --no-install-recommends /tmp/kasmvnc.deb openbox tint2 \
     && rm -rf /tmp/kasmvnc.deb /var/lib/apt/lists/*

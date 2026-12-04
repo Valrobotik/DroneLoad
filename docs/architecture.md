@@ -46,7 +46,7 @@ flowchart LR
     main[main_node]
     cam[camera]
     vis[vision]
-    aru[aruco]
+    aru[detection_daruco]
     gst[gstream]
     servo[servo]
     mavros[MAVROS]

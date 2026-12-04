@@ -1,7 +1,8 @@
 """Liaison MQTT avec le dashboard du PC (ground/) et le robot sol ESP32.
 
 Même protocole que le code 2026, donc rien ne change côté ground/ :
-- drone/cmd (JSON {"action": ...}) : set_mode, set_class, set_hook, arm, disarm ;
+- drone/cmd (JSON {"action": ...}) : set_mode, set_class, set_hook, arm, disarm, set_velocity (vx, vy en
+  m/s dans le repère du drone, yaw_rate en rad/s, mode manuel de la station sol -> /mission/velocity) ;
 - drone/system : reboot, restart_script, shutdown, reboot_fcu (Pixhawk) (refusés drone armé) ;
 - robot/ping : heartbeat de l'ESP32 (déconnecté après 4 s sans ping) ;
 - publiés : drone/logs (texte) et drone/telemetry (JSON, toutes les secondes).
@@ -23,6 +24,7 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 import psutil
 import rclpy
+from geometry_msgs.msg import Twist, Vector3
 from mavros_msgs.msg import State
 from mavros_msgs.srv import CommandBool, CommandLong
 from rcl_interfaces.msg import Log
@@ -36,7 +38,8 @@ ESP_TIMEOUT = 4.0     # s sans ping avant de considérer l'ESP32 déconnecté
 HEIGHT_MAX_AGE = 1.0  # s : au-delà, la hauteur lidar n'est plus affichée
 HOOK_MAX_AGE = 2.5    # s sans /hook/ready (publié chaque seconde) : nœud servo arrêté
 SYSTEM_DELAY = 0.5    # s laissées au message de partir vers le PC avant reboot, restart_script, shutdown
-FORWARDED_NODES = {'main_node', 'vision', 'aruco', 'gstream', 'camera', 'servo'}   # logs renvoyés au PC
+FORWARDED_NODES = {'main_node', 'vision', 'detection_daruco', 'determine_center',   # logs renvoyés au PC
+                   'gstream', 'camera', 'servo'}
 HOOK_STATES = {'hook_open': True, 'hook_close': False}
 BILAN_DELAY = 20.0    # s après le lancement : Pixhawk connectée, caméra ouverte, modèle chargé
 MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN = 246
@@ -84,6 +87,7 @@ class MqttServer(Node):
         self.mode_pub = self.create_publisher(String, '/mission/mode', latched)
         self.class_pub = self.create_publisher(String, '/mission/target_class', latched)
         self.hook_pub = self.create_publisher(Bool, '/hook/cmd', 10)
+        self.velocity_pub = self.create_publisher(Twist, '/mission/velocity', 10)   # mode manuel
         self.arming = self.create_client(CommandBool, '/mavros/cmd/arming')
         self.command = self.create_client(CommandLong, '/mavros/cmd/command')
         self.create_subscription(BatteryState, '/mavros/battery', self._on_battery, qos_profile_sensor_data)
@@ -196,6 +200,16 @@ class MqttServer(Node):
                 return
             self.hook_pub.publish(Bool(data=HOOK_STATES[state]))
             self.log_to_pc(f'Action crochet demandée : {state}')
+        elif action == 'set_velocity':
+            # Mode manuel (croix de la station sol), renvoyé ~5 fois/s tant qu'un bouton est appuyé : pas de
+            # log à chaque message. Plafond et délai de sécurité appliqués par main_node
+            try:
+                vx, vy = float(data['vx']), float(data['vy'])
+                yaw_rate = float(data.get('yaw_rate', 0.0))   # rad/s, positif vers la gauche
+            except (KeyError, TypeError, ValueError):
+                self.log_to_pc(f'Erreur : set_velocity sans vx et vy valides : {data}')
+                return
+            self.velocity_pub.publish(Twist(linear=Vector3(x=vx, y=vy), angular=Vector3(z=yaw_rate)))
         elif action in ('arm', 'disarm'):
             self.log_to_pc(f'Commande de {"" if action == "arm" else "dés"}armement reçue !')
             if self.arming.service_is_ready():

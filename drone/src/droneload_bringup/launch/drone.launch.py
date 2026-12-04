@@ -62,19 +62,22 @@ def nodes(context):
     if not Path(model).exists():
         raise RuntimeError(f'Modèle introuvable : {model} (construire avec --symlink-install ou passer model:=)')
 
-    params = str(Path(get_package_share_directory('droneload_bringup')) / 'config' / 'drone.yaml')
-    common = [params, {'use_sim_time': sim}]
+    config = Path(get_package_share_directory('droneload_bringup')) / 'config'
+    common = [str(config / 'drone.yaml'), {'use_sim_time': sim}]
 
-    def node(package, executable, respawn=True, **extra):
-        # Un nœud qui plante est relancé (main_node retrouve le dernier mode demandé, conservé)
+    def node(package, executable, respawn=True, files=(), **extra):
+        # Un nœud qui plante est relancé (main_node retrouve le dernier mode demandé, conservé).
+        # files : fichiers de paramètres propres au nœud, dans config/, en plus de drone.yaml
         return Node(package=package, executable=executable, name=executable, output='screen',
-                    parameters=common + [extra], respawn=respawn, respawn_delay=RESPAWN_DELAY)
+                    parameters=common + [str(config / f) for f in files] + [extra],
+                    respawn=respawn, respawn_delay=RESPAWN_DELAY)
 
     mqtt_server = node('droneload_hardware', 'mqtt_server', respawn=False)
     actions = [
         node('droneload_vol', 'main_node'),
         node('droneload_vision', 'vision', model_path=model),
-        node('droneload_vision', 'aruco'),
+        node('droneload_vision', 'detection_daruco'),
+        node('droneload_vision', 'determine_center', files=['center_detection_parms.yaml']),
         node('droneload_hardware', 'gstream', pc_ip=pc_ip),
         node('droneload_hardware', 'servo', mock=sim),
         mqtt_server,

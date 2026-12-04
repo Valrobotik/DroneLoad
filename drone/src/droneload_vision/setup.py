@@ -17,7 +17,8 @@ setup(
     entry_points={
         'console_scripts': [
             'vision = droneload_vision.vision:main',
-            'aruco = droneload_vision.aruco:main',
+            'detection_daruco = droneload_vision.aruco:main',
+            'determine_center = droneload_vision.determine_center:main',
         ],
     },
 )

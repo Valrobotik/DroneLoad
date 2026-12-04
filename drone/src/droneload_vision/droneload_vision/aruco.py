@@ -1,10 +1,14 @@
-"""Détection des ArUco et pose 3D : /camera/image_raw + /camera/camera_info -> /aruco/detections.
+"""Détection des ArUco et pose 3D, sur les deux caméras du drone :
+- caméra vers le sol : /camera/image_raw + /camera/camera_info -> /aruco/detections, /aruco/annotated ;
+- caméra avant : /stereo/color/image_raw + /stereo/camera_info -> /aruco/front/detections,
+  /aruco/front/annotated (topics réglables : front_image, front_camera_info ; front_enabled:=false pour
+  la désactiver).
 
 Reprend la détection de 2026 (drone/vision/aruco.py : DICT_4X4_50, centre en pixels) et ajoute la
 pose de chaque marqueur par cv2.solvePnP (remplace aruco.estimatePoseSingleMarkers, obsolète),
 avec la calibration publiée sur /camera/camera_info (nœud camera sur la Pi, bridge Gazebo en simu).
 
-Pose dans le repère optique de la caméra (x à droite, y vers le bas, z dans l'axe), en mètres.
+Pose dans le repère optique de la caméra concernée (x à droite, y vers le bas, z dans l'axe), en mètres.
 Caméra vers le sol : z = distance verticale au marqueur quand le drone est à plat (sinon voir #69).
 """
 import cv2
@@ -103,36 +107,34 @@ def rotation_to_quaternion(rvec):
     return float(x), float(y), float(z), float(w)
 
 
-class Aruco(Node):
-    def __init__(self):
-        super().__init__('aruco')
-        self.declare_parameter('dictionary', 'DICT_4X4_50')
-        self.declare_parameter('marker_size', 0.20)   # m, côté du carré noir
-        self.marker_size = self.get_parameter('marker_size').value
-        self.processor = ArucoProcessor(self.get_parameter('dictionary').value, self.marker_size)
+class CameraAruco:
+    """Détection ArUco sur une caméra : son image et sa calibration en entrée, ses détections et son
+    image annotée en sortie. Chaque caméra a sa propre calibration."""
 
-        self.bridge = CvBridge()
+    def __init__(self, node, name, image_topic, info_topic, output_prefix):
+        self.node, self.name = node, name
         self.camera_matrix = None
         self.dist_coeffs = None
-        self.create_subscription(CameraInfo, '/camera/camera_info', self._on_camera_info,
-                                 qos_profile_sensor_data)
-        self.create_subscription(Image, '/camera/image_raw', self._on_image, LATEST_IMAGE)
-        self.det_pub = self.create_publisher(Detection3DArray, '/aruco/detections', qos_profile_sensor_data)
-        self.img_pub = self.create_publisher(Image, '/aruco/annotated', qos_profile_sensor_data)
-        self.get_logger().info(f'ArUco prêt (marqueurs de {100 * self.marker_size:.1f} cm)')
+        node.create_subscription(CameraInfo, info_topic, self._on_camera_info, qos_profile_sensor_data)
+        node.create_subscription(Image, image_topic, self._on_image, LATEST_IMAGE)
+        self.det_pub = node.create_publisher(Detection3DArray, f'{output_prefix}/detections',
+                                             qos_profile_sensor_data)
+        self.img_pub = node.create_publisher(Image, f'{output_prefix}/annotated', qos_profile_sensor_data)
+        node.get_logger().info(f'Caméra {name} : {image_topic} -> {output_prefix}/detections')
 
     def _on_camera_info(self, msg):
         if self.camera_matrix is None:
-            self.get_logger().info(f'Calibration reçue : fx = {msg.k[0]:.1f}, fy = {msg.k[4]:.1f} px')
+            self.node.get_logger().info(f'Calibration {self.name} reçue : fx = {msg.k[0]:.1f}, fy = {msg.k[4]:.1f} px')
         self.camera_matrix = np.array(msg.k, dtype=np.float64).reshape(3, 3)
         self.dist_coeffs = np.array(msg.d, dtype=np.float64)
 
     def _on_image(self, msg):
         if self.camera_matrix is None:
-            self.get_logger().warning('Pas de calibration sur /camera/camera_info : pas de pose',
-                                      throttle_duration_sec=5.0)
-        frame = self.bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
-        canvas, arucos = self.processor.process(frame, frame.copy(), self.camera_matrix, self.dist_coeffs)
+            self.node.get_logger().warning(f'Pas de calibration pour la caméra {self.name} : pas de pose',
+                                           throttle_duration_sec=5.0)
+        bridge, processor, marker_size = self.node.bridge, self.node.processor, self.node.marker_size
+        frame = bridge.imgmsg_to_cv2(msg, desired_encoding='bgr8')
+        canvas, arucos = processor.process(frame, frame.copy(), self.camera_matrix, self.dist_coeffs)
 
         detections = Detection3DArray(header=msg.header)
         for aruco_id, (_, rvec, tvec) in arucos.items():
@@ -148,13 +150,34 @@ class Aruco(Node):
              pose.orientation.z, pose.orientation.w) = rotation_to_quaternion(rvec)
             det.results.append(hyp)
             det.bbox.center = pose
-            det.bbox.size.x = det.bbox.size.y = self.marker_size
+            det.bbox.size.x = det.bbox.size.y = marker_size
             detections.detections.append(det)
 
         self.det_pub.publish(detections)
-        annotated = self.bridge.cv2_to_imgmsg(canvas, encoding='bgr8')
+        annotated = bridge.cv2_to_imgmsg(canvas, encoding='bgr8')
         annotated.header = msg.header
         self.img_pub.publish(annotated)
+
+
+class Aruco(Node):
+    def __init__(self):
+        super().__init__('detection_daruco')
+        self.declare_parameter('dictionary', 'DICT_4X4_50')
+        self.declare_parameter('marker_size', 0.20)   # m, côté du carré noir
+        # Caméra avant (profondeur type RealSense) : topics de la simu par défaut, à régler sur le drone
+        self.declare_parameter('front_enabled', True)
+        self.declare_parameter('front_image', '/stereo/color/image_raw')
+        self.declare_parameter('front_camera_info', '/stereo/camera_info')
+        self.marker_size = self.get_parameter('marker_size').value
+        self.processor = ArucoProcessor(self.get_parameter('dictionary').value, self.marker_size)
+        self.bridge = CvBridge()
+
+        # Caméra vers le sol : mêmes topics qu'avant (/aruco/detections, /aruco/annotated)
+        self.cameras = [CameraAruco(self, 'bas', '/camera/image_raw', '/camera/camera_info', '/aruco')]
+        if self.get_parameter('front_enabled').value:
+            self.cameras.append(CameraAruco(self, 'avant', self.get_parameter('front_image').value,
+                                            self.get_parameter('front_camera_info').value, '/aruco/front'))
+        self.get_logger().info(f'ArUco prêt (marqueurs de {100 * self.marker_size:.1f} cm)')
 
 
 def main():
