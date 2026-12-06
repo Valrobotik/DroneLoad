@@ -1,0 +1,139 @@
+//C++ code
+//
+#include <cstring>
+#include <errno.h>
+#include <fcntl.h>
+#include <iostream>
+#include <termios.h>
+#include <unistd.h>
+using namespace std;
+
+namespace UART_C 
+{
+  string portname = "";
+
+  int openSerialPort(const char* portname)
+  {
+      int fd = open(portname, O_RDWR | O_NOCTTY | O_SYNC);
+      if (fd < 0) {
+          cerr << "Error opening " << portname << ": "
+              << strerror(errno) << endl;
+          return -1;
+      }
+      return fd;
+  }
+
+  void setup() {
+    bool configureSerialPort(int fd, int speed)
+    {
+      struct termios tty:
+      if (tcgetattr(fd, &tty) !=0) {
+        cerr << "Error from tcgetattr: " << strerror (errno) << endl;
+        return false;
+      }
+      cfsetospeed(&tty, speed);
+      cfsetispeed(&tty, speed);
+
+      tty.c_cflag
+          = (tty.c_cflag & ~CSIZE) | CS8; // 8-bit characters
+      tty.c_iflag &= ~IGNBRK; // disable break processing
+      tty.c_lflag = 0; // no signaling chars, no echo, no
+                      // canonical processing
+      tty.c_oflag = 0; // no remapping, no delays
+      tty.c_cc[VMIN] = 0; // read doesn't block
+      tty.c_cc[VTIME] = 5; // 0.5 seconds read timeout
+
+      tty.c_iflag &= ~(IXON | IXOFF | IXANY); // shut off xon/xoff ctrl
+
+      tty.c_cflag 
+          |= (CLOCAL | CREAD); // ignore modem controls,
+                              // enable reading
+      tty.c_cflag &= ~(PARENB | PARODD); // shut off parity
+      tty.c_cflag &= ~CSTOPB;
+      tty.c_cflag &= ~CRTSCTS;
+
+      if (tcsetattr(fd, TCSANOW, &tty) != 0) {
+          cerr << "Error from tcsetattr: " << strerror(errno)
+              << endl;
+          return false;
+      }
+      return true;
+    }
+    bool going_left = false;
+    bool going_right = false;
+    bool check1 = false;
+    bool check2 = false;
+  }
+
+
+  void read() {
+    int readFromSerialPort(int fd, char* lettre, size_t size)
+    {
+      return read(fd, lettre, size);
+    } 
+  }
+
+  void write() 
+  {
+    int writeToSerialPort(int fd, const char* lettre, size_t size)
+    {
+      return write(fd, lettre, size);
+    }
+  }
+
+  void loop() {
+    const char* portname = "/dev/ttyS1";
+    int fd = openSerialPort(portname);
+    if (fd < 0)
+        return 1;
+    if (!configureSerialPort(fd, B9600)) {
+        closeSerialPort(fd);
+        return 1;
+    }
+    read();
+    if (lettre == N)
+    {
+      if (going_left == true)
+      {
+        writeToSerialPort(fd,"G",1);
+      }
+      elsif (going_right == true)
+      {
+        writeToSerialPort(fd,"D",1);
+      }
+    }
+
+    if (lettre == F & check1==false)
+    {
+      check1 = true;
+      writeToSerialPort(fd,"A",1);
+    }
+    
+    if (lettre == S & check2==false)
+    {
+      check2 = true;
+      writeToSerialPort(fd,"A",1);
+    }
+
+    const char* message = "Hello, Serial Port!";
+    if (writeToSerialPort(fd, message, strlen(message))
+        < 0) {
+        cerr << "Error writing to serial port: "
+            << strerror(errno) << endl;
+    }
+
+    char lettre[100];
+    int n = readFromSerialPort(fd, lettre, sizeof(lettre));
+    if (n < 0) {
+        cerr << "Error reading from serial port: "
+            << strerror(errno) << endl;
+    }
+    else {
+        cout << "Read from serial port: "
+            << std::string(lettre, n) << endl;
+    }
+
+    closeSerialPort(fd);
+    return 0;
+  }
+}
