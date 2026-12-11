@@ -67,6 +67,7 @@ Les tests (unitaires et de bout en bout dans la simu) et leur lanceur sont décr
 | `mavros` | MAVLink ↔ ROS 2 (`/mavros/...`), avec le même `mavros.launch.py` que sur le drone |
 | `bridge` | capteurs Gazebo → ROS 2 (`sim/bridge.yaml`) |
 | `uwb` | UWB simulé (`sim/scripts/uwb_sim.py`) : vérité terrain Gazebo (`/sim/drone/pose`) dégradée comme un tag DWM1001 (10 Hz, bruit 0,10 m, pertes) → `/uwb/pose` ; panne : `ros2 param set /uwb_sim actif false` ; sauts (mesures décalées de 2 m) : `ros2 param set /uwb_sim taux_sauts 0.3` |
+| `crochet` | crochet du largage simulé (`sim/scripts/crochet_sim.py`) : `/hook/cmd` à true → `/sim/crochet/detach`, le joint détachable qui tient l'objet sous le drone est supprimé et l'objet tombe ; false ne rattrape rien. L'objet (modèle `objet` du monde : Ø62 mm, 2 cm, 50 g) est accroché sous le châssis, 5 cm en arrière du centre, derrière la caméra sol et hors de son champ ; `reset_drone.sh` le remet là et le raccroche (Gazebo mis en pause le temps de le replacer, sinon il tomberait avant d'être raccroché). Vérité : `/sim/objet/pose`, état du crochet : `/sim/crochet/etat` |
 | `companion` | conteneur de développement (tests, `ros2 topic ...`) |
 | `drone` | profil `drone` : code du drone (`drone.launch.py sim:=true`), relancé après `restart_script` |
 | `mqtt` | broker MQTT, même rôle que le mosquitto de la Pi |
@@ -149,7 +150,7 @@ Sur Mac, les ports publiés sont les mêmes : une seule simu à la fois par mach
 
 ## Dépannage
 
-- **Remettre le drone au départ** : le monde n'est pas réinitialisé entre deux vols. Drone posé et désarmé, `./scripts/reset_drone.sh` (depuis `sim/`) le replace sur l'ArUco 0 (pose de l'`<include>` du drone, lue dans `worlds/voliere.sdf`) et redémarre le SITL (prêt à armer ~30 s plus tard). `./scripts/reset_drone.sh 90` le pose tourné de 90° (vers le nord) au lieu du cap du monde. Pour tout remettre à zéro : `docker compose down && docker compose up -d`. Ne jamais redémarrer `gz-server` seul : les autres services partagent son réseau (`network_mode: service:gz-server`) et perdent alors tous les topics.
+- **Remettre le drone au départ** : le monde n'est pas réinitialisé entre deux vols. Drone posé et désarmé, `./scripts/reset_drone.sh` (depuis `sim/`) le replace sur l'ArUco 0 (pose de l'`<include>` du drone, lue dans `worlds/voliere.sdf`), remet l'objet du largage sous lui et le raccroche (simu en pause pendant ce temps, position de l'objet vérifiée), et redémarre le SITL (prêt à armer ~30 s plus tard). `./scripts/reset_drone.sh 90` le pose tourné de 90° (vers le nord) au lieu du cap du monde. Pour tout remettre à zéro : `docker compose down && docker compose up -d`. Ne jamais redémarrer `gz-server` seul : les autres services partagent son réseau (`network_mode: service:gz-server`) et perdent alors tous les topics.
 
 - **`docker compose build` échoue sur le SITL** : vérifier que `ARDUPILOT_TAG` existe (`git ls-remote --tags https://github.com/ArduPilot/ardupilot.git | grep Copter-`).
 - **Le test de fumée reste bloqué à l'armement** : `docker compose logs sitl` et, dans QGC, les messages de pré-armement.

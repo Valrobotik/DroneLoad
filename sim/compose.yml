@@ -92,6 +92,11 @@ services:
     <<: *ros
     command: python3 /workspace/sim/scripts/uwb_sim.py
 
+  # Crochet du largage simulé (sur le drone : servo SG90) : /hook/cmd true -> l'objet tombe dans Gazebo
+  crochet:
+    <<: *ros
+    command: python3 /workspace/sim/scripts/crochet_sim.py
+
   # Conteneur de développement : docker compose exec companion bash
   companion:
     <<: *ros

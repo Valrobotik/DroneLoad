@@ -59,6 +59,8 @@ TESTS = {
     'carte_uwb': Test('carte en stationnaire, avec l\'UWB', 'python3 tests/simu/carte.py --uwb', uwb=True),
     'carte_mouvement': Test('carte en mouvement (0,5 et 1 m/s), panne et recalage, repère, reprise après '
                             'redémarrage', 'python3 tests/simu/carte_mouvement.py', conteneur='drone', uwb=True),
+    'largage': Test('largage : objet accroché sous le drone, lâché par set_hook au-dessus de l\'ArUco 0, premier '
+                    'contact sur la cible, hauteur tenue', 'python3 tests/simu/largage.py'),
     'position': Test('perte de position en mission : pause, recalage, abandon, reprise en main par le pilote',
                      'python3 tests/simu/position.py', uwb=True),
     'uwb': Test('position UWB dans l\'EKF : stationnaire, sauts, carrés, pannes, jeu de secours 3',
@@ -82,7 +84,8 @@ TESTS = {
                        '. drone/install/setup.bash && python3 tests/simu/uwb_pilote.py', reset=False),
 }
 SUITES = {
-    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil', 'trajet', 'centrer'],
+    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil', 'trajet', 'centrer',
+             'largage'],
     'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'hauteur_uwb', 'hauteur_outil_uwb',
                  'trajet_uwb', 'centrer_uwb', 'uwb_pilote'],
 }

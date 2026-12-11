@@ -9,7 +9,8 @@
   - lidar du MTF-01 vers le bas, envoyé au SITL par le plugin ArduPilot (le flux optique est simulé par le SITL) ;
   - caméra Module 3 (640x480 @ 15 Hz, 37,7° H : en 640x480 libcamera ne lit que le centre du capteur,
     66° H en image complète ; fx = 938 comme la calibration), fixe vers le sol ;
-  - caméra de profondeur USB type RealSense D435 (87° H, 0,28-10 m), fixe vers l'avant.
+  - caméra de profondeur USB type RealSense D435 (87° H, 0,28-10 m), fixe vers l'avant ;
+  - crochet du largage sous le châssis, 5 cm en arrière du centre, qui tient l'objet du monde (modèle objet) par un joint détachable.
 -->
 <sdf version="1.9">
   <model name="droneload_drone">
@@ -983,6 +984,41 @@
       <parent>iris_with_standoffs::base_link</parent>
       <child>stereo_link</child>
     </joint>
+
+    <!-- Crochet du largage (servo SG90, GPIO 13 sur le vrai drone), sous le châssis, 5 cm en arrière du centre :
+         l'objet tenu est à peu près à hauteur de la caméra sol et derrière elle, hors de son champ, et à 2 cm du
+         rayon du lidar (10 cm en arrière). Position provisoire, à mesurer sur le vrai drone ; crochet_position
+         de drone.yaml (point placé sur la cible par l'outil Centrer) doit valoir la même chose : (-0.05, 0).
+         Sans collision : visuel seulement. -->
+    <link name="crochet_link">
+      <pose>-0.05 0 -0.0505 0 0 0</pose>
+      <inertial>
+        <mass>0.009</mass>
+        <inertia><ixx>1e-6</ixx><iyy>1e-6</iyy><izz>1e-6</izz></inertia>
+      </inertial>
+      <visual name="crochet">
+        <geometry><box><size>0.023 0.012 0.008</size></box></geometry>
+        <material><ambient>0.1 0.3 0.8 1</ambient><diffuse>0.1 0.3 0.8 1</diffuse></material>
+      </visual>
+    </link>
+    <joint name="crochet_joint" type="fixed">
+      <parent>iris_with_standoffs::base_link</parent>
+      <child>crochet_link</child>
+    </joint>
+
+    <!-- Objet accroché (modèle objet de worlds/voliere.sdf) : joint fixe créé au chargement du monde, à la
+         position relative du moment (objet sous le crochet, juste sous le châssis).
+         Ouverture du crochet : sim/scripts/crochet_sim.py publie sur detach_topic, l'objet tombe.
+         Raccroché par sim/scripts/reset_drone.sh (attach_topic). État publié sur output_topic
+         (« attached » / « detached »). -->
+    <plugin filename="gz-sim-detachable-joint-system" name="gz::sim::systems::DetachableJoint">
+      <parent_link>crochet_link</parent_link>
+      <child_model>objet</child_model>
+      <child_link>link</child_link>
+      <detach_topic>/sim/crochet/detach</detach_topic>
+      <attach_topic>/sim/crochet/attach</attach_topic>
+      <output_topic>/sim/crochet/etat</output_topic>
+    </plugin>
 
     <!-- Vérité terrain : pose du drone dans le monde (ENU), publiée sur /model/drone/pose.
          Pontée vers /sim/drone/pose (sim/bridge.yaml) pour le capteur UWB simulé et les tests ;

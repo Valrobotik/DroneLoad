@@ -59,6 +59,39 @@
       <pose>-3.45 -1.25 0.195 0 0 0</pose>
     </include>
 
+    <!-- Objet à déposer (règlement 2027 : circulaire, anneau Ø62 mm, 50 g au plus ; épaisseur supposée 2 cm).
+         Sous le crochet du drone (5 cm en arrière du centre, haut de l'objet 5 mm sous la collision du châssis,
+         à -5,1 cm), accroché par le joint détachable du modèle du drone. Remis là et raccroché par
+         sim/scripts/reset_drone.sh, qui lit le décalage drone -> objet dans ce fichier : les déplacer ensemble.
+         Pose (vérité) : /model/objet/pose -> /sim/objet/pose (sim/bridge.yaml), pour les tests. -->
+    <model name="objet">
+      <pose>-3.50 -1.25 0.13 0 0 0</pose>
+      <link name="link">
+        <inertial>
+          <mass>0.05</mass>
+          <inertia><ixx>1.37e-5</ixx><iyy>1.37e-5</iyy><izz>2.4e-5</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+        </inertial>
+        <visual name="visual">
+          <geometry><cylinder><radius>0.031</radius><length>0.02</length></cylinder></geometry>
+          <material><ambient>0.85 0.55 0.1 1</ambient><diffuse>0.85 0.55 0.1 1</diffuse></material>
+        </visual>
+        <collision name="collision">
+          <geometry><cylinder><radius>0.031</radius><length>0.02</length></cylinder></geometry>
+        </collision>
+      </link>
+      <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+        <publish_link_pose>false</publish_link_pose>
+        <publish_sensor_pose>false</publish_sensor_pose>
+        <publish_collision_pose>false</publish_collision_pose>
+        <publish_visual_pose>false</publish_visual_pose>
+        <publish_nested_model_pose>false</publish_nested_model_pose>
+        <publish_model_pose>true</publish_model_pose>
+        <use_pose_vector_msg>false</use_pose_vector_msg>
+        <!-- 200 Hz : point du premier contact avec le sol à moins de 1 cm près (chute à ~4 m/s) -->
+        <update_frequency>200</update_frequency>
+      </plugin>
+    </model>
+
     <model name="marquages_sol">
       <static>true</static>
       <link name="link">

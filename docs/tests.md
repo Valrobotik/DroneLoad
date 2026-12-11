@@ -52,6 +52,7 @@ Pour regarder un test dans la vue 3D : lancer d'abord la simu à la main avec `-
 | `carte` | carte en stationnaire (mission `releve`) : rien enregistré pendant `DELAI_STABILISATION` après l'entrée dans le mode, ArUco 0 placé à moins de 8 cm (erreur moyenne de l'EKF pendant l'enregistrement retirée), EKF à moins de 30 cm de la vérité, `reset_carte` | sans UWB | 1 min |
 | `carte_uwb` | idem, avec l'UWB | avec UWB | 1 min |
 | `carte_mouvement` | carte en mouvement : passage au-dessus de l'ArUco 0 à la vitesse du relevé (0,5 m/s ; point à moins de 15 cm), panne d'UWB et recalage de 3 s (rien enregistré), changement de repère refusé, nœud `carte` redémarré puis `charger_carte` | avec UWB, conteneur `drone` | 2,5 min |
+| `largage` | objet à sa place sous le crochet au départ (remis par `reset_drone.sh`), resté accroché crochet fermé et pendant le décollage, lâché par `set_hook` en stationnaire au-dessus de l'ArUco 0 : premier contact avec le sol sur la cible (règlement : seul le premier contact compte ; vérité Gazebo `/sim/objet/pose` à 200 Hz), hauteur tenue 3 s après le largage, atterrissage | code du drone | 1 min |
 | `position` | perte de position en mission `deplacement` : pause en moins de 2 s, reprise après le recalage, abandon après 30 s, reprise en main par le pilote (radio simulée en FlowHold) sans reprise seule | avec UWB | 2 min |
 | `uwb` | position UWB dans l'EKF : stationnaire, 30 % de sauts de 2 m rejetés, carrés de 1,6 m en zone B à 0,5 et 1 m/s, pannes de 5 et 30 s, jeu de sources 3 (secours) | avec UWB | 4 min |
 | `uwb_cap` | même EKF que `uwb`, drone posé tourné de 90° au départ (`reset_drone.sh 90`) : l'UWB ne donne pas de cap, la position de l'EKF ne doit pas tourner avec le drone (décollage, stationnaire 20 s, décalage EKF / vérité, atterrissage) | avec UWB | 1,5 min |
@@ -65,11 +66,11 @@ Pour regarder un test dans la vue 3D : lancer d'abord la simu à la main avec `-
 | `centrer_uwb` | idem, avec l'UWB (repère de l'EKF = celui de Gazebo) | avec UWB, avec le code du drone | 2 min |
 | `uwb_pilote` | pilote du vrai tag UWB (`uwb.py`) contre un faux tag : décodage TLV, ancres, tag muet, port déjà ouvert | code du drone construit | 0,5 min |
 
-Suites : `base` (unitaires, smoke, mission, carte, hauteur, hauteur_outil, trajet, centrer), `avec_uwb` (uwb, uwb_cap, position, carte_uwb, carte_mouvement, hauteur_uwb, hauteur_outil_uwb, trajet_uwb, centrer_uwb, uwb_pilote), `tout` (les deux, ~26 min).
+Suites : `base` (unitaires, smoke, mission, carte, hauteur, hauteur_outil, trajet, centrer, largage), `avec_uwb` (uwb, uwb_cap, position, carte_uwb, carte_mouvement, hauteur_uwb, hauteur_outil_uwb, trajet_uwb, centrer_uwb, uwb_pilote), `tout` (les deux, ~27 min).
 
 Le détail de chaque test (étapes, seuils) est en tête de son fichier dans `tests/simu/`.
 
-**Quel test après une modification ?** Tout changement de `drone/` : au moins `mission` (le code du drone doit avoir tourné, `smoke` ne suffit pas). Missions, position, UWB : `position`, `uwb`. Hauteur, capteur de hauteur : `hauteur`, `hauteur_uwb`, `unitaires`. Déplacements, obstacles : `trajet`, `position`, `unitaires`. Centrage : `centrer`, `centrer_uwb`, `unitaires`. Carte : `carte`, `carte_mouvement`, `unitaires`. Paramètres ArduPilot ou monde Gazebo : `smoke`, puis `mission`.
+**Quel test après une modification ?** Tout changement de `drone/` : au moins `mission` (le code du drone doit avoir tourné, `smoke` ne suffit pas). Missions, position, UWB : `position`, `uwb`. Hauteur, capteur de hauteur : `hauteur`, `hauteur_uwb`, `unitaires`. Déplacements, obstacles : `trajet`, `position`, `unitaires`. Centrage : `centrer`, `centrer_uwb`, `unitaires`. Carte : `carte`, `carte_mouvement`, `unitaires`. Paramètres ArduPilot ou monde Gazebo : `smoke`, puis `mission`. Crochet, modèle du drone ou objet : `largage`.
 
 **Ce que les tests ne couvrent pas** : le vrai drone et la vraie Pi (caméra, servo, MAVROS en série, vrai tag UWB) ; le flux optique simulé n'a qu'un bruit blanc générique (`SIM_FLOW_RND` 0,10 rad/s d'amplitude, soit un écart-type de 0,058, deux fois le défaut du SITL, pas mesuré sur le MTF-01P ; suite vérifiée aussi à 0,15) et des erreurs d'échelle de +5 % en latéral et −3 % en marche avant (`FLOW_FXSCALER` 50, `FLOW_FYSCALER` −30) ; ni biais, ni pertes de suivi sur un sol uni : la dérive réelle sera sans doute plus forte.
 

@@ -327,7 +327,7 @@ Ce que lance chaque mode :
 |---|---|---|---|
 | MAVROS (`mavros.launch.py`) | lancé | — | même fichier, lancé par le service `mavros` de la simu |
 | `camera` | lancé | lancé | — (le `bridge` publie les images) |
-| `servo` | GPIO | GPIO | mock (journal seulement) |
+| `servo` | GPIO | GPIO | mock (journal seulement ; l'objet tombe par le service `crochet`) |
 | `main_node`, `vision`, `aruco`, `carte`, `gstream`, `mqtt_server` | lancés | lancés | lancés |
 | `position_ext` | lancé | — | lancé (`/uwb/pose` vient du service `uwb`) |
 | `uwb` (tag UWB) | lancé | lancé | — (service `uwb` de la simu) |

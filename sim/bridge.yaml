@@ -41,3 +41,21 @@
   ros_type_name: geometry_msgs/msg/PoseStamped
   gz_type_name: gz.msgs.Pose
   direction: GZ_TO_ROS
+
+# Largage : sim/scripts/crochet_sim.py (/hook/cmd) -> joint détachable du crochet (sim/models/droneload_drone)
+- ros_topic_name: /sim/crochet/detach
+  gz_topic_name: /sim/crochet/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: gz.msgs.Empty
+  direction: ROS_TO_GZ
+# État du crochet (« attached » / « detached ») et vérité terrain de l'objet, pour les tests
+- ros_topic_name: /sim/crochet/etat
+  gz_topic_name: /sim/crochet/etat
+  ros_type_name: std_msgs/msg/String
+  gz_type_name: gz.msgs.StringMsg
+  direction: GZ_TO_ROS
+- ros_topic_name: /sim/objet/pose
+  gz_topic_name: /model/objet/pose
+  ros_type_name: geometry_msgs/msg/PoseStamped
+  gz_type_name: gz.msgs.Pose
+  direction: GZ_TO_ROS
