@@ -15,8 +15,9 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image, Range
 
-from commun import TAKEOFF_ALT, Etapes, Radio, attendre
+from commun import Etapes, Radio, attendre
 
+TAKEOFF_ALT = 1.0      # m au-dessus du sol (lidar) : hauteur de ce test, envoyée directement à ArduPilot (pas le code du drone ni drone.yaml)
 ALT_TOLERANCE = 0.2    # m
 HOVER_TIME = 5.0       # s
 SETTLE_TIME = 3.0      # s : le drone dépasse un peu la cible au décollage avant de se stabiliser

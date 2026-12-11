@@ -1,10 +1,16 @@
 """Liaison MQTT avec le dashboard du PC (ground/) et le robot sol ESP32.
 
-Même protocole que le code 2026, donc rien ne change côté ground/ :
-- drone/cmd (JSON {"action": ...}) : set_mode, set_class, set_hook, arm, disarm ;
+Protocole du code 2026 (l'ESP32 n'a rien à changer), complété pour ground/ (set_point, carte,
+position_fiable dans la télémétrie) :
+- drone/cmd (JSON {"action": ...}) : set_mode, set_class, set_point (x, y en m, repère de l'EKF,
+  mission deplacement), set_hook, arm, disarm ;
 - drone/system : reboot, restart_script, shutdown, reboot_fcu (Pixhawk) (refusés drone armé) ;
 - robot/ping : heartbeat de l'ESP32 (déconnecté après 4 s sans ping) ;
-- publiés : drone/logs (texte) et drone/telemetry (JSON, toutes les secondes).
+- publiés : drone/logs (texte) et drone/telemetry (JSON, toutes les secondes) ;
+- carte (ground/carte.py) : drone/position (JSON, 5 Hz : position EKF, vérité Gazebo en simu, repère de
+  l'EKF), drone/carte (JSON retained, /carte/json du nœud carte relayé tel quel : type, nom, x, y, z, cap en
+  degrés ou null, vues, age en s, taille [largeur, hauteur] en m), commandes reset_carte (vide la carte) et charger_carte (reprend la carte du lancement
+  précédent) sur drone/cmd.
 
 Les logs des nœuds du drone (/rosout) sont aussi renvoyés sur drone/logs.
 
@@ -23,21 +29,24 @@ from pathlib import Path
 import paho.mqtt.client as mqtt
 import psutil
 import rclpy
+from geometry_msgs.msg import Point, PoseStamped, PoseWithCovarianceStamped
 from mavros_msgs.msg import State
 from mavros_msgs.srv import CommandBool, CommandLong
 from rcl_interfaces.msg import Log
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from sensor_msgs.msg import BatteryState, CameraInfo, Range
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Empty, String
 from vision_msgs.msg import Detection2DArray
 
 ESP_TIMEOUT = 4.0     # s sans ping avant de considérer l'ESP32 déconnecté
 HEIGHT_MAX_AGE = 1.0  # s : au-delà, la hauteur lidar n'est plus affichée
 HOOK_MAX_AGE = 2.5    # s sans /hook/ready (publié chaque seconde) : nœud servo arrêté
 SYSTEM_DELAY = 0.5    # s laissées au message de partir vers le PC avant reboot, restart_script, shutdown
-FORWARDED_NODES = {'main_node', 'vision', 'aruco', 'gstream', 'camera', 'servo'}   # logs renvoyés au PC
+FORWARDED_NODES = {'main_node', 'vision', 'aruco', 'gstream', 'camera', 'servo', 'position_ext', 'uwb', 'carte'}   # logs renvoyés au PC
 HOOK_STATES = {'hook_open': True, 'hook_close': False}
+POSITION_MAX_AGE = 1.0   # s : au-delà, la position n'est plus envoyée (null)
+POSITION_PERIOD = 0.2    # s entre deux drone/position
 BILAN_DELAY = 20.0    # s après le lancement : Pixhawk connectée, caméra ouverte, modèle chargé
 MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN = 246
 # Code de sortie de restart_script : seul arrêt de ce nœud qui arrête tout le code du drone (drone.launch.py).
@@ -66,6 +75,14 @@ def undervoltage_file():
     return None
 
 
+def pose_json(pose):
+    """Position (m) et cap (degrés, 0 = est, sens trigo : repère ENU) d'une geometry_msgs/Pose."""
+    o = pose.orientation
+    cap = math.degrees(math.atan2(2 * (o.w * o.z + o.x * o.y), 1 - 2 * (o.y ** 2 + o.z ** 2)))
+    return {'x': round(pose.position.x, 3), 'y': round(pose.position.y, 3), 'z': round(pose.position.z, 3),
+            'cap': round(cap, 1)}
+
+
 def check_install():
     """Résultat de install/check.py en quelques mots (Pi seulement : ailleurs, il signalerait l'environnement)."""
     if not Path('/boot/firmware/config.txt').exists():
@@ -86,6 +103,7 @@ class MqttServer(Node):
         latched = QoSProfile(depth=1, durability=QoSDurabilityPolicy.TRANSIENT_LOCAL)
         self.mode_pub = self.create_publisher(String, '/mission/mode', latched)
         self.class_pub = self.create_publisher(String, '/mission/target_class', latched)
+        self.point_pub = self.create_publisher(Point, '/mission/target_point', latched)
         self.hook_pub = self.create_publisher(Bool, '/hook/cmd', 10)
         self.arming = self.create_client(CommandBool, '/mavros/cmd/arming')
         self.command = self.create_client(CommandLong, '/mavros/cmd/command')
@@ -98,7 +116,18 @@ class MqttServer(Node):
         # camera_info accompagne chaque image (camera sur la Pi, bridge en simu) : compte les images sans les recevoir
         self.create_subscription(CameraInfo, '/camera/camera_info', self._on_camera_info, qos_profile_sensor_data)
         self.create_subscription(Bool, '/hook/ready', self._on_hook_ready, 10)
+        # Mesures UWB (pilote du tag sur la Pi, service uwb en simu), transmises à la Pixhawk par position_ext
+        self.create_subscription(PoseWithCovarianceStamped, '/uwb/pose', self._on_uwb, qos_profile_sensor_data)
         self.create_subscription(Log, '/rosout', self._on_rosout, 100)
+        # Carte (ground/carte.py) : position EKF, points repérés (nœud carte), vérité Gazebo (simu seulement,
+        # affichage sur le PC, jamais utilisée pour voler)
+        self.reset_carte_pub = self.create_publisher(Empty, '/carte/reset', 10)
+        self.charger_carte_pub = self.create_publisher(Empty, '/carte/charger', 10)
+        self.create_subscription(PoseStamped, '/mavros/local_position/pose', self._on_local_pose, qos_profile_sensor_data)
+        self.create_subscription(PoseStamped, '/sim/drone/pose', self._on_verite, qos_profile_sensor_data)
+        self.create_subscription(String, '/carte/json', self._on_carte, latched)
+        self.create_subscription(Bool, '/position/fiable', self._on_position_fiable, 10)
+        self.create_subscription(String, '/carte/repere', self._on_repere, latched)
 
         self.current_mode = 'attente'
         self.mission_state = None     # état réel publié par main_node (<mode>:<état>)
@@ -109,12 +138,20 @@ class MqttServer(Node):
         self.flight_time = 0.0        # durée du dernier vol terminé (s)
         self.frames = 0               # images traitées par la vision depuis la dernière télémétrie
         self.camera_frames = 0        # images de la caméra depuis la dernière télémétrie
+        self.uwb_mesures = 0          # mesures UWB depuis la dernière télémétrie
         self.hook_ready = None
         self.hook_ready_time = 0.0
         self.batt_v = -1
         self.batt_pct = -1
         self.last_esp_ping = 0.0
         self.esp_connected = False
+        self.local_pose = None
+        self.local_pose_time = 0.0
+        self.verite = None
+        self.verite_time = 0.0
+        self.position_fiable = None
+        self.position_fiable_time = 0.0
+        self.repere = None            # repère de l'EKF (uwb, gps, flux), None tant que le drone n'a pas armé
 
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, 'Drone_Main')
         self.client.on_connect = self._on_connect
@@ -131,6 +168,7 @@ class MqttServer(Node):
         self.undervoltage = False
         self.undervoltage_count = 0   # passages en sous-tension depuis le lancement
         self.create_timer(1.0, self._telemetry)
+        self.create_timer(POSITION_PERIOD, self._position)
         # Temps réel, pas un timer ROS : en simu, l'horloge simulée saute au 1er /clock et le déclencherait aussitôt
         self.bilan_at = time.monotonic() + BILAN_DELAY
 
@@ -192,6 +230,13 @@ class MqttServer(Node):
                 return
             self.class_pub.publish(String(data=class_name))
             self.log_to_pc(f'Cible IA (YOLO) changée : {class_name}')
+        elif action == 'set_point':
+            x, y = data.get('x'), data.get('y')
+            if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in (x, y)):
+                self.log_to_pc(f'Erreur : set_point sans x et y valides : {data}')
+                return
+            self.point_pub.publish(Point(x=float(x), y=float(y)))
+            self.log_to_pc(f'Point visé : ({x:.2f}, {y:.2f}) m')
         elif action == 'set_hook':
             state = data.get('state')
             if state not in HOOK_STATES:
@@ -199,6 +244,12 @@ class MqttServer(Node):
                 return
             self.hook_pub.publish(Bool(data=HOOK_STATES[state]))
             self.log_to_pc(f'Action crochet demandée : {state}')
+        elif action == 'reset_carte':
+            self.reset_carte_pub.publish(Empty())
+            self.log_to_pc('Carte effacée (demande du PC)')
+        elif action == 'charger_carte':
+            self.charger_carte_pub.publish(Empty())
+            self.log_to_pc('Carte précédente demandée (demande du PC)')
         elif action in ('arm', 'disarm'):
             self.log_to_pc(f'Commande de {"" if action == "arm" else "dés"}armement reçue !')
             if self.arming.service_is_ready():
@@ -257,8 +308,9 @@ class MqttServer(Node):
         camera = f"caméra {t.get('cam_fps', 0)}/s" if t.get('cam_fps') else 'CAMÉRA MUETTE'
         vision = f"IA {t.get('fps', 0)}/s" if t.get('fps') else 'IA MUETTE'
         crochet = 'crochet OK' if t.get('hook_ready') else 'CROCHET HS'
+        uwb = f"UWB {t['uwb_hz']}/s" if t.get('uwb_hz') else 'UWB MUET'
         # Hors du thread de ROS : check.py prend quelques secondes
-        threading.Thread(target=lambda: self.log_to_pc(f'Démarrage : {camera}, {vision}, {crochet}, {check_install()}'),
+        threading.Thread(target=lambda: self.log_to_pc(f'Démarrage : {camera}, {vision}, {crochet}, {uwb}, {check_install()}'),
                          daemon=True).start()
 
     # --- ROS ---
@@ -291,6 +343,37 @@ class MqttServer(Node):
 
     def _on_camera_info(self, msg):
         self.camera_frames += 1
+
+    def _on_uwb(self, msg):
+        self.uwb_mesures += 1
+
+    def _on_local_pose(self, msg):
+        self.local_pose = msg.pose
+        self.local_pose_time = time.monotonic()
+
+    def _on_verite(self, msg):
+        self.verite = msg.pose
+        self.verite_time = time.monotonic()
+
+    def _on_repere(self, msg):
+        self.repere = msg.data
+
+    def _on_position_fiable(self, msg):
+        self.position_fiable = msg.data
+        self.position_fiable_time = time.monotonic()
+
+    def _on_carte(self, msg):
+        # JSON déjà au format de drone/carte (nœud carte) ; retained : une carte ouverte plus tard la reçoit tout de suite
+        self.client.publish('drone/carte', msg.data, retain=True)
+
+    def _position(self):
+        now = time.monotonic()
+        position = {
+            'ekf': pose_json(self.local_pose) if self.local_pose and now - self.local_pose_time < POSITION_MAX_AGE else None,
+            'verite': pose_json(self.verite) if self.verite and now - self.verite_time < POSITION_MAX_AGE else None,
+            'repere': self.repere,   # ground/carte.py --repere auto : décale la position du départ si flux
+        }
+        self.client.publish('drone/position', json.dumps(position))
 
     def _on_hook_ready(self, msg):
         self.hook_ready = msg.data
@@ -330,6 +413,7 @@ class MqttServer(Node):
         telemetry = {
             'fps': self.frames,
             'cam_fps': self.camera_frames,
+            'uwb_hz': self.uwb_mesures,         # mesures UWB par seconde (0 : UWB muet ou absent)
             'hook_ready': self.hook_ready and hook_alive,   # false : GPIO indisponible ou nœud servo arrêté
             'cpu_percent': psutil.cpu_percent(),
             'cpu_temp': cpu_temperature(),
@@ -342,6 +426,8 @@ class MqttServer(Node):
             'fcu_mode': self.fcu.mode,
             'armed': self.fcu.armed,
             'height': round(self.height, 2) if fresh and self.height is not None else None,
+            # Position jugée fiable par main_node (null : main_node muet)
+            'position_fiable': self.position_fiable if time.monotonic() - self.position_fiable_time < POSITION_MAX_AGE else None,
             'batt_v': self.batt_v,
             'batt_pct': self.batt_pct,
             'esp_connected': self.esp_connected,
@@ -349,6 +435,7 @@ class MqttServer(Node):
         self.telemetry = telemetry
         self.frames = 0
         self.camera_frames = 0
+        self.uwb_mesures = 0
         self.client.publish('drone/telemetry', json.dumps(telemetry))
         if self.bilan_at is not None and time.monotonic() >= self.bilan_at:
             self.bilan_at = None

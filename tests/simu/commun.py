@@ -5,19 +5,46 @@ Lancés dans un conteneur de la simu (companion ou drone), par tests/run.py ou �
 Le dossier du script est dans sys.path : `from commun import ...` suffit. Écrire un test : docs/tests.md.
 """
 import json
+import math
+import os
 import socket
 import struct
 import subprocess
+import sys
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 SDF = REPO / 'sim' / 'worlds' / 'voliere.sdf'
+DRONE_YAML = REPO / 'drone' / 'src' / 'droneload_bringup' / 'config' / 'drone.yaml'
+sys.path.insert(0, str(REPO / 'drone' / 'src' / 'droneload_vol'))   # constantes des missions (sans ROS)
 BROKER = ('127.0.0.1', 1883)
-TAKEOFF_ALT = 1.0   # = takeoff_altitude de drone.yaml
+
+
+def param_drone(noeud, nom):
+    """Réglage du code du drone, lu dans drone.yaml (ex. param_drone('main_node', 'takeoff_altitude')) : les
+    tests suivent les réglages au lieu d'en garder une copie."""
+    with open(DRONE_YAML, encoding='utf-8') as f:
+        return yaml.safe_load(f)[noeud]['ros__parameters'][nom]
+
+
+TAKEOFF_ALT = param_drone('main_node', 'takeoff_altitude')   # m, hauteur visée par la mission takeoff
+# Config UWB attendue par tests/run.py (variable DRONELOAD_UWB : '1' avec, '0' sans) ; None : test lancé à la
+# main, il s'adapte à la config de la simu
+UWB_ATTENDU = {'1': True, '0': False}.get(os.environ.get('DRONELOAD_UWB', ''))
+
+
+def verifier_uwb(etape, avec_uwb):
+    """Échec si la simu n'a pas la config UWB attendue par le lanceur (sinon un test qui s'adapte passerait
+    en sautant ses étapes). Vrai si la config convient."""
+    if UWB_ATTENDU is None:
+        return True
+    return etape(f"simu {'avec' if UWB_ATTENDU else 'sans'} UWB, comme attendu par tests/run.py "
+                 f"(EKF : {'UWB' if avec_uwb else 'sans UWB'})", avec_uwb == UWB_ATTENDU)
 
 
 class Etapes:
@@ -78,6 +105,20 @@ def position_sdf(visuel, sdf=SDF):
     raise RuntimeError(f'pas de visuel {visuel} dans {sdf}')
 
 
+def xy(pose):
+    """(x, y) d'une geometry_msgs/Pose."""
+    return pose.position.x, pose.position.y
+
+
+def entier(reponse):
+    """Valeur entière d'une réponse GetParameters à un seul nom (ex. paramètre de l'autopilote lu par MAVROS,
+    /mavros/param/get_parameters), None sans réponse ou si le paramètre n'est pas encore lu."""
+    from rcl_interfaces.msg import ParameterType
+    if reponse is None or not reponse.values or reponse.values[0].type != ParameterType.PARAMETER_INTEGER:
+        return None
+    return reponse.values[0].integer_value
+
+
 def ros2(*args, timeout=30, essais=3):
     """Commande ros2 (CLI) ; vrai si elle a réussi dans le temps imparti. Réessayée : au premier appel dans un
     conteneur, la découverte des nœuds peut ne pas être finie (« Node not found »)."""
@@ -127,15 +168,25 @@ class Radio:
         self.socket.close()
 
 
-class ClientMqtt:
-    """Le drone vu du dashboard : télémétrie, logs ; commandes sur drone/cmd.
+def set_uwb(actif):
+    """Capteur UWB simulé en marche ou en panne (paramètre actif du service uwb)."""
+    return ros2('param', 'set', '/uwb_sim', 'actif', 'true' if actif else 'false')
 
-    Attributs mis à jour par MQTT : telemetry (dict), logs et heures_logs (time.monotonic() de réception). Les logs et les changements d'état de mission
+
+class ClientMqtt:
+    """Le drone vu du dashboard : télémétrie, logs, position, carte ; commandes sur drone/cmd.
+
+    Attributs mis à jour par MQTT : telemetry (dict), position (drone/position), carte (drone/carte),
+    logs et heures_logs (time.monotonic() de réception), historique_position ((time.monotonic(),
+    message) de chaque drone/position). Les logs et les changements d'état de mission
     sont affichés.
     """
 
     def __init__(self, nom, afficher_logs=True, afficher_mission=True):
         self.telemetry = None
+        self.position = None
+        self.carte = None
+        self.historique_position = []
         self.logs = []
         self.heures_logs = []
         self.afficher_logs = afficher_logs
@@ -143,7 +194,7 @@ class ClientMqtt:
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, nom)
         self.client.on_message = self._on_message
         self.client.connect(*BROKER)
-        self.client.subscribe([('drone/telemetry', 0), ('drone/logs', 0)])
+        self.client.subscribe([('drone/telemetry', 0), ('drone/logs', 0), ('drone/position', 0), ('drone/carte', 0)])
         self.client.loop_start()
 
     def _on_message(self, client, userdata, msg):
@@ -162,6 +213,11 @@ class ClientMqtt:
             if self.afficher_mission and self.telemetry and data.get('mission') != self.telemetry.get('mission'):
                 print(f"    état mission : {data.get('mission')}", flush=True)
             self.telemetry = data
+        elif msg.topic == 'drone/position':
+            self.position = data
+            self.historique_position.append((time.monotonic(), data))
+        else:
+            self.carte = data
 
     # --- Commandes (comme le dashboard) ---
     def commande(self, action, **data):
@@ -169,6 +225,9 @@ class ClientMqtt:
 
     def set_mode(self, mode):
         self.commande('set_mode', mode=mode)
+
+    def set_point(self, x, y):
+        self.commande('set_point', x=float(x), y=float(y))
 
     # --- Lecture ---
     @property
@@ -182,6 +241,27 @@ class ClientMqtt:
     def en_vol(self, tolerance=0.2):
         t = self.telemetry or {}
         return t.get('armed') and t.get('height') is not None and abs(t['height'] - TAKEOFF_ALT) < tolerance
+
+    def point(self, genre, nom):
+        """Point de la carte (drone/carte) ou None."""
+        return next((p for p in self.carte or [] if p.get('type') == genre and p.get('nom') == str(nom)), None)
+
+    def ecart_ekf_verite(self, decalage=(0.0, 0.0)):
+        """Distance horizontale EKF - vérité Gazebo (m), EKF décalé de decalage (départ sans UWB) ; None sans les deux."""
+        p = self.position or {}
+        if not p.get('ekf') or not p.get('verite'):
+            return None
+        return math.dist((p['ekf']['x'] + decalage[0], p['ekf']['y'] + decalage[1]),
+                         (p['verite']['x'], p['verite']['y']))
+
+    def erreur_ekf_moyenne(self, decalage=(0.0, 0.0), depuis=0.0):
+        """Erreur EKF - vérité (dx, dy) moyenne des messages drone/position reçus depuis time.monotonic() = depuis,
+        ou None sans message."""
+        erreurs = [(d['ekf']['x'] + decalage[0] - d['verite']['x'], d['ekf']['y'] + decalage[1] - d['verite']['y'])
+                   for h, d in self.historique_position if h >= depuis and d.get('ekf') and d.get('verite')]
+        if not erreurs:
+            return None
+        return sum(e[0] for e in erreurs) / len(erreurs), sum(e[1] for e in erreurs) / len(erreurs)
 
     def heure_log(self, motif, depuis=0):
         """time.monotonic() de réception du premier log contenant motif (à partir de l'indice depuis), ou None."""
