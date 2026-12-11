@@ -106,9 +106,7 @@ class Uwb(Node):
             # Verrou du noyau : toute autre ouverture du port échoue désormais (screen, minicom, script...)
             fcntl.ioctl(self.serie.fileno(), termios.TIOCEXCL)
         except (serial.SerialException, OSError) as e:
-            if self.serie is not None:
-                self.serie.close()
-                self.serie = None
+            self.fermer_port()   # ouvert mais pas verrouillé : refermé
             self._signaler(f'Tag UWB indisponible sur {self.port} ({e}) : nouvel essai dans {RETRY_PERIOD:.0f} s')
             return
         self.tampon.clear()
@@ -129,7 +127,10 @@ class Uwb(Node):
             return
         try:
             fcntl.ioctl(self.serie.fileno(), termios.TIOCNXCL)
-            self.serie.close()
+        except (serial.SerialException, OSError):
+            pass   # port débranché ou déjà fermé : le verrou part avec lui
+        try:
+            self.serie.close()   # même si le verrou n'a pas pu être levé
         except (serial.SerialException, OSError):
             pass
         self.serie = None
@@ -152,7 +153,7 @@ class Uwb(Node):
             self.derniere_reponse = maintenant
 
         if est_shell(self.tampon):
-            self.get_logger().warn('Tag UWB en mode shell : retour au mode TLV (quit)')
+            self.get_logger().warning('Tag UWB en mode shell : retour au mode TLV (quit)')
             self.serie.write(QUITTER_SHELL)
             self.tampon.clear()
             self.requete_envoyee = None

@@ -48,6 +48,7 @@ GPS_FIX_MIN = 3
 GPS_MAX_AGE = 3.0
 # Source de position horizontale de l'EKF (EK3_SRC1_POSXY, jeu de sources 1) -> source surveillée
 SOURCES_EKF = {6: 'uwb', 3: 'gps'}   # 6 ExternalNav (UWB, position_ext), 3 GPS ; autre (0) : flux seul
+PARAM_DELAI = 2.0   # s sans réponse valide : EK3_SRC1_POSXY redemandé (MAVROS relancé entre-temps)
 
 # Masque de PositionTarget : seules les vitesses et la vitesse de lacet sont prises en compte
 VELOCITY_ONLY = (PositionTarget.IGNORE_PX | PositionTarget.IGNORE_PY | PositionTarget.IGNORE_PZ
@@ -91,7 +92,7 @@ class MavrosDrone:
         self._gps_time = 0.0
         self.source = None              # source de position absolue figée à l'armement : uwb, gps, flux
         self._posxy = None              # EK3_SRC1_POSXY lu par MAVROS, None tant qu'inconnu
-        self._posxy_demande = False
+        self._posxy_demande = None      # heure de la demande d'EK3_SRC1_POSXY sans réponse, None sinon
 
         node.create_subscription(State, '/mavros/state', self._on_state, 10)
         node.create_subscription(Range, '/mavros/rangefinder/rangefinder', self._on_range,
@@ -266,6 +267,7 @@ class MavrosDrone:
             self._streams_requested = False
             self.gps = None
             self._posxy = None   # autopilote (re)connecté : sa config a pu changer
+            self._posxy_demande = None   # une demande faite avant n'aura peut-être jamais de réponse
             if msg.connected:
                 self.connexions += 1
         if msg.armed and not self.state.armed:
@@ -323,22 +325,33 @@ class MavrosDrone:
         if self.gps is None and self._streams_requested and now - self._streams_time > GPS_TIMEOUT:
             self.log.info('Pas de GPS_RAW_INT : autopilote sans GPS, origine EKF fictive')
             self.gps = False
-        if self._posxy is None and not self._posxy_demande and self.param_client.service_is_ready():
-            # Paramètres lus par MAVROS après la connexion : redemandé chaque seconde jusqu'à la réponse
-            self._posxy_demande = True
+        if (self._posxy is None and self.param_client.service_is_ready()
+                and (self._posxy_demande is None or now - self._posxy_demande > PARAM_DELAI)):
+            # Paramètre lu par MAVROS après la connexion : redemandé jusqu'à une réponse valide (une demande
+            # restée sans réponse, MAVROS relancé entre-temps, est refaite après PARAM_DELAI)
+            if self._posxy_demande is not None:
+                self.log.warning('EK3_SRC1_POSXY : pas de réponse valide de MAVROS, redemandé',
+                                 throttle_duration_sec=30.0)
+            self._posxy_demande = demande = now
             future = self.param_client.call_async(GetParameters.Request(names=['EK3_SRC1_POSXY']))
-            future.add_done_callback(self._on_posxy)
+            future.add_done_callback(lambda f: self._on_posxy(f, demande))
         if not self.armed and self.gps is False:
             msg = GeoPointStamped()
             msg.header.stamp = self.node.get_clock().now().to_msg()
             msg.position.latitude, msg.position.longitude, msg.position.altitude = self.origin
             self.origin_pub.publish(msg)
 
-    def _on_posxy(self, future):
-        self._posxy_demande = False
-        result = future.result()
+    def _on_posxy(self, future, demande):
+        if self._posxy_demande != demande:
+            return   # réponse trop tardive, ou autopilote reconnecté : redemandé depuis
+        erreur = future.exception()
+        result = future.result() if erreur is None else None
         if result is None or not result.values or result.values[0].type != ParameterType.PARAMETER_INTEGER:
+            # Demande laissée en cours : _housekeeping la refait après PARAM_DELAI
+            self.log.warning('EK3_SRC1_POSXY illisible par MAVROS' + (f' ({erreur!r})' if erreur is not None else '')
+                             + ' : source de position de l\'EKF inconnue, nouvel essai', throttle_duration_sec=30.0)
             return
+        self._posxy_demande = None
         self._posxy = result.values[0].integer_value
         self.log.info(f'Source de position de l\'EKF : EK3_SRC1_POSXY {self._posxy} '
                       f'({SOURCES_EKF.get(self._posxy, "flux optique seul")})')

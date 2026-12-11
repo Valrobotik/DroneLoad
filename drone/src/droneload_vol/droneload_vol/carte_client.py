@@ -143,12 +143,14 @@ class CarteClient:
                 continue
             try:
                 info = json.loads(m.text)
-            except ValueError:
+                nom = info['nom']
+            except (ValueError, KeyError, TypeError):   # une exception ici arrêterait main_node
+                self.log.warning(f'Point de carte illisible ignoré ({m.ns}) : {m.text!r}', throttle_duration_sec=10.0)
                 continue
             p, o = m.pose.position, m.pose.orientation
             cap = cap_quaternion((o.x, o.y, o.z, o.w)) if info.get('cap') else None
-            points[(m.ns, info['nom'])] = {'type': m.ns, 'nom': info['nom'], 'x': p.x, 'y': p.y, 'z': p.z,
-                                          'cap': cap, 'vues': info.get('vues'), 'age': info.get('age')}
+            points[(m.ns, nom)] = {'type': m.ns, 'nom': nom, 'x': p.x, 'y': p.y, 'z': p.z,
+                                   'cap': cap, 'vues': info.get('vues'), 'age': info.get('age')}
         self.points = points
 
     def _on_camera_info(self, msg):

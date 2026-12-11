@@ -100,11 +100,11 @@ class PositionExt(Node):
                 if distance > self.vitesse_saut * min(max(dt, 0.0), self.temps_max) + self.marge:
                     self.rejets += 1
                     if time.monotonic() - self.rappel_saut > ERROR_THROTTLE:
-                        self.get_logger().warn(f'Saut UWB rejeté ({distance:.1f} m en {dt:.2f} s)')
+                        self.get_logger().warning(f'Saut UWB rejeté ({distance:.1f} m en {dt:.2f} s)')
                         self.rappel_saut = time.monotonic()
                     return True
             elif self.rejets:
-                self.get_logger().warn(f'Position UWB reprise après {self.rejets} mesures rejetées')
+                self.get_logger().warning(f'Position UWB reprise après {self.rejets} mesures rejetées')
         self.rejets = 0
         self.acceptee = (x, y, stamp)
         return False
@@ -128,8 +128,8 @@ class PositionExt(Node):
         if not self.perdu and (maintenant - reference).nanoseconds / 1e9 > self.delai_perte:
             self.perdu = True
             raison = f' ({self.perimees} mesures trop vieilles)' if self.perimees else ''
-            self.get_logger().warn(('UWB PERDU' if self.derniere else 'UWB : aucune mesure') + raison +
-                                   ' : la Pixhawk vole au flux optique')
+            self.get_logger().warning(('UWB PERDU' if self.derniere else 'UWB : aucune mesure') + raison +
+                                      ' : la Pixhawk vole au flux optique')
             self.perimees = 0
 
 
