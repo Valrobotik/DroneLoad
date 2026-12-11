@@ -62,7 +62,7 @@ Suites : `base` (unitaires, smoke, robot, mission, carte), `avec_uwb` (uwb, uwb_
 
 Le détail de chaque test (étapes, seuils) est en tête de son fichier dans `tests/simu/`.
 
-**Quel test après une modification ?** Tout changement de `drone/` : au moins `mission` (le code du drone doit avoir tourné, `smoke` ne suffit pas). Missions, position, UWB : `position`, `uwb`. Carte : `carte`, `carte_mouvement`, `unitaires`. Paramètres ArduPilot ou monde Gazebo : `smoke`, puis `mission`. Robot sol (`robot_sim.py`, `esp32_sim.py`) : `robot`.
+**Quel test après une modification ?** Tout changement de `drone/` : au moins `mission` (le code du drone doit avoir tourné, `smoke` ne suffit pas). Missions, position, UWB : `position`, `uwb`. Carte : `carte`, `carte_mouvement`, `unitaires`. Paramètres ArduPilot ou monde Gazebo : `smoke`, puis `mission`. Robot sol (`robot_sim.py`) : `robot` ; sketch de l'ESP32 : `docker compose logs esp32` (compilé et relié au robot et au broker).
 
 **Ce que les tests ne couvrent pas** : le vrai drone et la vraie Pi (caméra, servo, MAVROS en série, vrai tag UWB) ; le flux optique simulé n'a qu'un bruit blanc générique (`SIM_FLOW_RND` 0,10 rad/s d'amplitude, soit un écart-type de 0,058, deux fois le défaut du SITL, pas mesuré sur le MTF-01P ; suite vérifiée aussi à 0,15) et des erreurs d'échelle de +5 % en latéral et −3 % en marche avant (`FLOW_FXSCALER` 50, `FLOW_FYSCALER` −30) ; ni biais, ni pertes de suivi sur un sol uni : la dérive réelle sera sans doute plus forte.
 

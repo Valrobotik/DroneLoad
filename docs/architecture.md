@@ -204,7 +204,7 @@ Celui de 2026, complété pour la carte de la volière (`drone/position`, `drone
 | `drone/carte` | drone → PC | JSON *retained* chaque seconde : `/carte/json` du nœud `carte` relayé tel quel, liste des points `{"type", "nom", "x", "y", "z", "cap", "vues", "age", "taille"}` (`cap` en degrés, `null` sans orientation ; `age` en s depuis la dernière vue ; `taille` : largeur, hauteur en m), repère `map` |
 | `robot/ping` | ESP32 → drone | heartbeat (déconnecté après 4 s sans ping) |
 
-ESP32 du robot sol (règlement 2027) : posé sur le robot PULL-E, relié à son UART (57600 8N1, `D` / `G` / `A` → `N` / `F` / `S` / chiffre de la zone) et au broker de la Pi en wifi. Les topics MQTT des commandes et de l'état du robot restent à définir, avec le code de l'ESP32 (`robot/`) et leur traduction dans `mqtt_server`. En simu, `robot/esp32_sim.py` (squelette, service `esp32`) et le robot simulé `sim/scripts/robot_sim.py` (service `robot`) : voir [robot/README.md](../robot/README.md).
+ESP32 du robot sol (règlement 2027) : posé sur le robot PULL-E, relié à son UART (57600 8N1, `D` / `G` / `A` → `N` / `F` / `S` / chiffre de la zone) et au broker de la Pi en wifi. Les topics MQTT des commandes et de l'état du robot restent à définir, avec le code de l'ESP32 (`robot/`) et leur traduction dans `mqtt_server`. En simu, le sketch de l'ESP32 `robot/esp32/esp32.ino` (squelette) compilé pour Linux (service `esp32`) et le robot simulé `sim/scripts/robot_sim.py` (service `robot`) : voir [robot/README.md](../robot/README.md).
 
 **La commande `arm` arme réellement les moteurs.**
 

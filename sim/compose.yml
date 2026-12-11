@@ -98,11 +98,12 @@ services:
     <<: *ros
     command: python3 /workspace/sim/scripts/robot_sim.py
 
-  # ESP32 posé sur le robot (squelette) : UART du robot <-> MQTT ; le relais sera écrit avec le vrai ESP32
+  # ESP32 posé sur le robot : le sketch Arduino de la vraie carte (robot/esp32/esp32.ino), compilé pour Linux
+  # avec robot/simu/ (Serial2 = UART du robot simulé, MQTT vers le broker local)
   esp32:
     <<: *ros
     depends_on: [robot, mqtt]
-    command: python3 -u /workspace/robot/esp32_sim.py
+    command: bash /workspace/robot/simu/lancer.sh
 
   # Conteneur de développement : docker compose exec companion bash
   companion:

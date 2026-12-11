@@ -1,10 +1,10 @@
 """Robot sol PULL-E simulé (règlement 2027, §7.4.1 et annexe 5) : se déplace dans Gazebo et répond sur son UART.
 
 Lancé par le service robot de sim/compose.yml (par chemin, sans colcon build). Le robot réel est fourni par
-l'organisation ; l'équipe y branche un ESP32 sur l'UART (en simu : robot/esp32_sim.py, service esp32).
+l'organisation ; l'équipe y branche un ESP32 sur l'UART (en simu : le sketch robot/esp32/esp32.ino compilé par robot/simu/, service esp32).
 
 UART : en simu, un port TCP local (PORT, 5610) tient lieu de liaison série 57600 8N1. Côté ESP32 simulé,
-pyserial l'ouvre comme un vrai port : serial.serial_for_url('socket://127.0.0.1:5610', baudrate=57600).
+c'est Serial2 (robot/simu/simu.cpp).
 Un seul client à la fois (un seul câble) : une autre connexion est refusée tant que le
 premier client est branché ; pour piloter le robot à la main (sim/scripts/robot_console.py) ou par un test,
 arrêter d'abord le faux ESP32 (docker compose stop esp32). Le débit (10 octets/s au plus)
