@@ -50,7 +50,7 @@ class Test:
 
 
 TESTS = {
-    'unitaires': Test('changements de repère de la carte, hauteur, trajet, obstacles, sans ROS ni simu (pytest)'),
+    'unitaires': Test('changements de repère de la carte, hauteur, trajet, obstacles, centrer, sans ROS ni simu (pytest)'),
     'smoke': Test('autopilote seul : MAVROS, capteurs, décollage, stationnaire, atterrissage',
                   'python3 tests/simu/smoke.py', drone=False),
     'mission': Test('code du drone : 2 cycles décollage / attente / atterrissage par MQTT, ArUco 0',
@@ -74,13 +74,17 @@ TESTS = {
                               uwb=True, drone=False),
     'trajet': Test('outil Trajet seul : aller_a avec orientation, decaler, vitesse, sans UWB',
                    'python3 tests/simu/trajet.py', uwb=False, drone=False),
+    'trajet_uwb': Test('outil Trajet seul, avec l\'UWB', 'python3 tests/simu/trajet.py', uwb=True, drone=False),
+    'centrer': Test('outil Centrer, caméra sol (mode centrer_aruco) : sur l\'ArUco 0, cible absente, sans UWB',
+                    'python3 tests/simu/centrer.py', uwb=False),
+    'centrer_uwb': Test('outil Centrer, caméra sol, avec l\'UWB', 'python3 tests/simu/centrer.py --uwb', uwb=True),
     'uwb_pilote': Test('pilote du tag UWB contre un faux tag (sans Gazebo)',
                        '. drone/install/setup.bash && python3 tests/simu/uwb_pilote.py', reset=False),
 }
 SUITES = {
-    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil', 'trajet'],
+    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil', 'trajet', 'centrer'],
     'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'hauteur_uwb', 'hauteur_outil_uwb',
-                 'uwb_pilote'],
+                 'trajet_uwb', 'centrer_uwb', 'uwb_pilote'],
 }
 SUITES['tout'] = SUITES['base'] + SUITES['avec_uwb']
 

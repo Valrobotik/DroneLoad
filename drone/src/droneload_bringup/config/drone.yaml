@@ -16,13 +16,17 @@ main_node:
     delai_source: 1.0             # s : position UWB envoyée à la Pixhawk plus vieille = position non fiable
     delai_recalage: 3.0           # s après le retour de l'UWB avant de rejuger la position fiable (recalage de l'EKF) : missions et carte
     delai_position: 30.0          # s de perte de position avant d'abandonner la mission (puis stationnaire, pilote)
-    vitesse_max: 0.5              # m/s, missions deplacement et releve (modifiable en vol : ros2 param set /main_node vitesse_max)
+    vitesse_max: 0.5              # m/s, missions deplacement, centrer_aruco et releve (modifiable en vol : ros2 param set /main_node vitesse_max)
     precision: 0.1                # m, missions deplacement et releve : point atteint
     vitesse_detection: 0.5        # m/s, plafond de vitesse_max des missions qui détectent en avançant (releve) :
                                   # à 1 m/s et 1 m de haut, un ArUco est vu trop peu de fois pour être placé
+    crochet_position: [0.0, 0.0]  # m, repère du drone (avant, gauche) : point placé sur la cible (outil Centrer) ; à mesurer
     # Carte (carte_client.py) : ce que voit la caméra sol, dans le repère map
     camera_sol_position: [0.05, 0.0, -0.04]   # m, repère du drone (avant, gauche, haut) ; à mesurer sur le vrai
     camera_sol_rotation: [0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0]   # optique -> drone : haut de l'image vers l'avant
+    # Caméra avant (caméra de profondeur, /stereo/... en simu) : aucun nœud ne la lit encore ; valeurs à mesurer sur le vrai
+    camera_avant_position: [0.12, 0.0, 0.02]  # m, repère du drone (avant, gauche, haut) ; comme stereo_link du modèle Gazebo
+    camera_avant_rotation: [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0]   # optique -> drone : visée vers l'avant
     age_pose_max: 0.2             # s : détection ignorée si la position du drone est plus vieille
     distance_max: 4.0             # m : ArUco plus loin ignoré (pose imprécise)
     aruco_robot: 1                # ArUco posé sur le robot (règlement 2027)

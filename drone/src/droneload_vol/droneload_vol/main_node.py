@@ -1,7 +1,7 @@
 """Nœud principal du drone : lit le mode demandé (depuis le dashboard, via mqtt_server) et fait
 avancer la mission correspondante d'un pas à chaque tick (20 Hz).
 
-Modes : attente, takeoff, land, epreuve1, epreuve2, deplacement, releve. À chaque demande de mode, même
+Modes : attente, takeoff, land, epreuve1, epreuve2, deplacement, releve, centrer_aruco. À chaque demande de mode, même
 identique au mode en cours, la mission est réinitialisée : une 2e demande de décollage ou d'atterrissage
 repart du début. Les modes qui ne pilotent pas le drone (attente, epreuve1) le tiennent en stationnaire.
 
@@ -35,7 +35,7 @@ from vision_msgs.msg import Detection2DArray
 
 from .carte_client import CarteClient, declarer_parametres
 from .mavros import MavrosDrone
-from .missions import Atterrissage, Decollage, Deplacement, Epreuve1, Hauteur, Obstacles, Releve, run_epreuve2
+from .missions import Atterrissage, CentrerAruco, Decollage, Deplacement, Epreuve1, Hauteur, Obstacles, Releve, run_epreuve2
 
 MODES_SANS_MISSION = ('attente', 'epreuve2')   # modes traités directement par _step
 # Modes que la reprise en main par le pilote n'arrête pas : takeoff passe lui-même en GUIDED, land en LAND
@@ -56,8 +56,9 @@ class MainNode(Node):
         self.declare_parameter('delai_source', 1.0)     # s : position UWB plus vieille = position non fiable
         self.declare_parameter('delai_recalage', 3.0)   # s après le retour de l'UWB avant de juger la position fiable
         self.declare_parameter('delai_position', 30.0)  # s de perte de position avant d'abandonner la mission
-        self.declare_parameter('vitesse_max', 0.5)      # m/s, missions deplacement et releve (modifiable en vol)
+        self.declare_parameter('vitesse_max', 0.5)      # m/s, missions deplacement, centrer_aruco et releve (modifiable en vol)
         self.declare_parameter('precision', 0.1)        # m, missions deplacement et releve
+        self.declare_parameter('crochet_position', [0.0, 0.0])   # m, repère du drone (avant, gauche) : point centré par l'outil Centrer
         self.declare_parameter('vitesse_detection', 0.5)   # m/s, plafond des missions qui détectent en avançant (releve)
 
         self.declare_parameter('source_hauteur', 'lidar')   # capteur de hauteur de l'EKF au démarrage : lidar ou baro
@@ -92,6 +93,8 @@ class MainNode(Node):
                              self.get_parameter('precision').value,
                              self.get_parameter('vitesse_detection').value, Hauteur(log, *bornes),
                              self.obstacles)
+        self.centrer_aruco = CentrerAruco(log, self.carte, tuple(self.get_parameter('crochet_position').value),
+                               self.get_parameter('vitesse_max').value, Hauteur(log, *bornes), self.obstacles)
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
@@ -104,6 +107,7 @@ class MainNode(Node):
             'epreuve1': self.epreuve1,
             'deplacement': self.deplacement,
             'releve': self.releve,
+            'centrer_aruco': self.centrer_aruco,
         }
         self.modes = MODES_SANS_MISSION + tuple(self.missions)
 
@@ -159,6 +163,7 @@ class MainNode(Node):
     def _on_target_class(self, msg):
         self.target_class = msg.data
         self.epreuve1.reset()
+        self.centrer_aruco.set_classe(msg.data)   # identifiant d'ArUco (mode centrer_aruco) ; ignoré s'il n'est pas numérique
 
     def _on_target_point(self, msg):
         z = msg.z if msg.z > 0 else None   # 0 : hauteur actuelle gardée
@@ -223,7 +228,7 @@ class MainNode(Node):
         self.drone.hover()
 
     def _on_parametres(self, parametres):
-        """vitesse_max modifiable en vol (ros2 param set /main_node vitesse_max 1.0) : missions deplacement, releve
+        """vitesse_max modifiable en vol (ros2 param set /main_node vitesse_max 1.0) : missions deplacement, centrer_aruco, releve
         (plafonnée à vitesse_detection)."""
         for p in parametres:
             if p.name == 'vitesse_max':
@@ -231,6 +236,7 @@ class MainNode(Node):
                     return SetParametersResult(successful=False, reason='vitesse_max > 0 en m/s')
                 self.deplacement.vitesse_max = float(p.value)
                 self.releve.set_vitesse_max(float(p.value))
+                self.centrer_aruco.trajet.vitesse_max = float(p.value)
                 self.get_logger().info(f'Vitesse maximale des déplacements : {p.value:.2f} m/s'
                                        + (f' (relevé : {self.releve.vitesse_detection:.2f} m/s au plus)'
                                           if p.value > self.releve.vitesse_detection else ''))

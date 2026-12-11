@@ -13,9 +13,11 @@ prévoir que les délais propres à la mission continuent de courir pendant une 
 
 Outils (pas des modes, utilisés par les missions) : Trajet (déplacement horizontal : point, décalage,
 vitesse ; orientation vers la route), Hauteur (hauteur de vol), Obstacles (limiteur et détours, branché
-dans Trajet). La mission calcule avec les outils et envoie une seule consigne par tick.
+dans Trajet), Centrer (se placer sur une cible vue par la caméra sol ou avant). La mission calcule avec les outils et envoie une seule consigne par tick.
 """
 from .atterrissage import Atterrissage
+from .centrer import Centrer
+from .centrer_aruco import CentrerAruco
 from .decollage import Decollage
 from .deplacement import Deplacement
 from .epreuve1 import Epreuve1
@@ -25,5 +27,5 @@ from .obstacles import Obstacles
 from .releve import Releve
 from .trajet import Trajet
 
-__all__ = ['Atterrissage', 'Decollage', 'Deplacement', 'Epreuve1', 'Hauteur', 'Obstacles', 'Releve', 'Trajet',
+__all__ = ['Atterrissage', 'Centrer', 'CentrerAruco', 'Decollage', 'Deplacement', 'Epreuve1', 'Hauteur', 'Obstacles', 'Releve', 'Trajet',
            'run_epreuve2']

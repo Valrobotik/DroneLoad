@@ -1,16 +1,17 @@
 """Test de l'outil Trajet, appelé comme le feront les missions (aller_a, decaler, vitesse, orientation).
 
 Le test fait tourner lui-même MavrosDrone, Decollage, Trajet et Hauteur à 20 Hz (sans le service drone, qui
-piloterait aussi). Vrai mouvement : Gazebo (/sim/drone/pose), comparé en déplacements relatifs (sans UWB,
+piloterait aussi ; avec l'UWB, il lance position_ext). Vrai mouvement : Gazebo (/sim/drone/pose), comparé en déplacements relatifs (sans UWB,
 l'EKF dérive avec le flux optique). Les couches 1 et 3 de l'évitement (Obstacles) ne sont pas testées ici :
 aucun capteur d'obstacles en simu (tests/unitaires/test_obstacles.py).
 1. aller_a avec orientation vers un point 1,5 m à gauche : le drone tourne d'abord (cap +90° à 10°), arrive ;
 2. decaler de 1 m vers l'avant (repère du drone) : vrai déplacement de 1 m dans l'axe du drone ;
 3. vitesse de 0,3 m/s vers l'avant pendant 3 s : ~0,9 m parcourus, puis arrêt seul.
 
-Lancement : python3 tests/run.py trajet. Code de sortie 0 si tout est OK, 1 sinon.
+Lancement : python3 tests/run.py trajet trajet_uwb. Code de sortie 0 si tout est OK, 1 sinon.
 """
 import math
+import subprocess
 import sys
 
 import rclpy
@@ -19,7 +20,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import qos_profile_sensor_data
 
-from commun import Etapes, Radio, attendre, param_drone
+from commun import DRONE_YAML, UWB_ATTENDU, Etapes, Radio, attendre, param_drone, verifier_uwb
 from droneload_vol.mavros import MavrosDrone
 from droneload_vol.missions import Decollage, Hauteur, Trajet
 from droneload_vol.reperes import cap_quaternion
@@ -80,8 +81,17 @@ def main():
     drone, trajet, hauteur = node.drone, node.trajet, node.hauteur
     step = Etapes('TEST OUTIL TRAJET')
     radio = Radio()
+    position_ext = None
     try:
+        if UWB_ATTENDU:
+            position_ext = subprocess.Popen(
+                ['bash', '-c', '. drone/install/setup.bash && exec ros2 run droneload_hardware position_ext '
+                 f'--ros-args --params-file {DRONE_YAML} -p use_sim_time:=true'])
         if not step('MAVROS et vérité terrain', node.wait_for(lambda: drone.connected and node.verite is not None, 60)):
+            return 1
+        if not step('source de l\'EKF lue', node.wait_for(lambda: drone.source_ekf is not None, 30)):
+            return 1
+        if not verifier_uwb(step, drone.source_ekf == 'uwb'):
             return 1
         radio.envoyer('stabilize')
         node.action = lambda: node.decollage.run(drone, node.now)
@@ -145,6 +155,8 @@ def main():
             node.action = None
             drone.land()
             step('atterrissage', node.wait_for(lambda: not drone.armed, 60))
+        if position_ext:
+            position_ext.terminate()
         radio.fermer()
         node.destroy_node()
         rclpy.shutdown()

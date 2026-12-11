@@ -38,6 +38,9 @@ def declarer_parametres(node):
     """Paramètres du bloc main_node de drone.yaml utilisés par la carte."""
     node.declare_parameter('camera_sol_position', [0.05, 0.0, -0.04])   # m, repère du drone (avant, gauche, haut)
     node.declare_parameter('camera_sol_rotation', [0.0, -1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, -1.0])
+    # Caméra avant (pas encore sur le drone : aucun topic lu) ; caméra vers l'avant, optique -> drone
+    node.declare_parameter('camera_avant_position', [0.12, 0.0, 0.02])
+    node.declare_parameter('camera_avant_rotation', [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0])
     node.declare_parameter('age_pose_max', 0.2)      # s
     node.declare_parameter('distance_max', 4.0)      # m : ArUco plus loin ignoré (pose imprécise)
     node.declare_parameter('aruco_robot', 1)
@@ -53,6 +56,8 @@ class CarteClient:
         self.drone = drone
         p = node.get_parameter
         self.camera_sol = Camera(p('camera_sol_position').value, p('camera_sol_rotation').value)
+        # Prête pour le futur nœud de la caméra avant (reperes.point_map, missions/centrer.py) : aucun abonnement
+        self.camera_avant = Camera(p('camera_avant_position').value, p('camera_avant_rotation').value)
         self.age_pose_max = p('age_pose_max').value
         self.distance_max = p('distance_max').value
         self.aruco_robot = p('aruco_robot').value
