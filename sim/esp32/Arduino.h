@@ -1,4 +1,5 @@
-// Imitation minimale de l'API Arduino ESP32, pour compiler robot/esp32/esp32.ino sur Linux dans la simu.
+// Imitation minimale de l'API Arduino ESP32, pour compiler robot/esp32/esp32.ino sur Linux dans la simu
+// (jamais utilisée sur la vraie carte).
 // Ne couvre que ce qu'utilise le sketch : ajouter ici ce qui manque s'il en utilise davantage.
 //   Serial  : la console (sortie standard du conteneur, docker compose logs esp32) ;
 //   Serial2 : l'UART du robot, en simu le port TCP du robot simulé (sim/scripts/robot_sim.py) ;

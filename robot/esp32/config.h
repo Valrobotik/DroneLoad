@@ -2,7 +2,7 @@
 #pragma once
 
 #ifdef SIMU
-// Simulation (robot/simu/) : tous les conteneurs partagent le réseau de gz-server, le broker est en local.
+// Simulation (sim/esp32/) : tous les conteneurs partagent le réseau de gz-server, le broker est en local.
 // Le wifi et les broches sont ignorés : Serial2 est relié au robot simulé (sim/scripts/robot_sim.py).
 #define BROKER "127.0.0.1"
 #else

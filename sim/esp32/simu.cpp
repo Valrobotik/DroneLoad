@@ -1,5 +1,5 @@
 // Couche de simulation de l'ESP32 : implémente Arduino.h, WiFi.h et PubSubClient.h sur Linux, et le main()
-// qui appelle setup() puis loop() comme le fait l'ESP32. Compilée avec le sketch par robot/simu/lancer.sh.
+// qui appelle setup() puis loop() comme le fait l'ESP32. Compilée avec le sketch par sim/esp32/lancer.sh.
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>

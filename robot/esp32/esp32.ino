@@ -1,7 +1,7 @@
 // ESP32 posé sur le robot sol PULL-E (règlement 2027, annexe 5) : relie l'UART du robot au drone par MQTT (wifi).
 //
 // Même fichier pour la vraie carte (Arduino IDE ou arduino-cli, carte « ESP32 Dev Module », bibliothèque
-// PubSubClient) et pour la simu, où robot/simu/ le compile sur Linux (service esp32 de sim/compose.yml).
+// PubSubClient) et pour la simu, où sim/esp32/ le compile sur Linux (service esp32 de sim/compose.yml).
 // Réglages : config.h.
 //
 // SQUELETTE : se connecte au wifi et au broker, envoie le heartbeat robot/ping (le drone affiche

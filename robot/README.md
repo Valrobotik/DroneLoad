@@ -30,7 +30,7 @@ Dans la simu (`sim/`), le robot et l'ESP32 sont simulés :
 
 - `sim/scripts/robot_sim.py` (service `robot`) : le robot dans Gazebo, son UART sur le port TCP 5610 ;
 - `robot/esp32/esp32.ino` (service `esp32`) : **le code de la vraie carte**, un sketch Arduino (`setup()`, `loop()`, `Serial2`, `WiFi`, `PubSubClient`), aujourd'hui un squelette. Il se connecte au wifi et au broker, envoie `robot/ping` chaque seconde et affiche ce que dit le robot. Le relais (commande MQTT → `D`/`G`/`A`, octet du robot → MQTT) est marqué `A FAIRE` : à écrire avec la modification de `mqtt_server`, quand les topics MQTT seront choisis ;
-- `robot/simu/` : compile ce même fichier pour Linux (`lancer.sh`, g++) avec une imitation de la carte : `Serial2` relié au port TCP du robot simulé, wifi toujours connecté, PubSubClient réduit (MQTT 3.1.1, QoS 0) vers le broker de la simu. Si le sketch utilise une fonction Arduino de plus, l'ajouter dans `robot/simu/`.
+- `sim/esp32/` : compile ce même fichier pour Linux (`lancer.sh`, g++) avec une imitation de la carte : `Serial2` relié au port TCP du robot simulé, wifi toujours connecté, PubSubClient réduit (MQTT 3.1.1, QoS 0) vers le broker de la simu. Si le sketch utilise une fonction Arduino de plus, l'ajouter dans `sim/esp32/`.
 
 Seul `robot/esp32/config.h` change entre la simu (`SIMU` défini par `lancer.sh`) et la carte : IP du broker (celle de la Pi sur le wifi), SSID et mot de passe wifi (ne pas committer le vrai), broches de `Serial2` (16 et 17 par défaut).
 
