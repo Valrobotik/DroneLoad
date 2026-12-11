@@ -50,7 +50,7 @@ class Test:
 
 
 TESTS = {
-    'unitaires': Test('changements de repère de la carte, réglage de la hauteur, sans ROS ni simu (pytest)'),
+    'unitaires': Test('changements de repère de la carte, hauteur, trajet, obstacles, sans ROS ni simu (pytest)'),
     'smoke': Test('autopilote seul : MAVROS, capteurs, décollage, stationnaire, atterrissage',
                   'python3 tests/simu/smoke.py', drone=False),
     'mission': Test('code du drone : 2 cycles décollage / attente / atterrissage par MQTT, ArUco 0',
@@ -72,11 +72,13 @@ TESTS = {
                           'python3 tests/simu/hauteur_outil.py', uwb=False, drone=False),
     'hauteur_outil_uwb': Test('outil Hauteur seul, avec l\'UWB', 'python3 tests/simu/hauteur_outil.py',
                               uwb=True, drone=False),
+    'trajet': Test('outil Trajet seul : aller_a avec orientation, decaler, vitesse, sans UWB',
+                   'python3 tests/simu/trajet.py', uwb=False, drone=False),
     'uwb_pilote': Test('pilote du tag UWB contre un faux tag (sans Gazebo)',
                        '. drone/install/setup.bash && python3 tests/simu/uwb_pilote.py', reset=False),
 }
 SUITES = {
-    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil'],
+    'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil', 'trajet'],
     'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'hauteur_uwb', 'hauteur_outil_uwb',
                  'uwb_pilote'],
 }

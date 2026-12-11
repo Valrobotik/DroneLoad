@@ -23,18 +23,16 @@ class Releve:
     besoin_position = True
 
     def __init__(self, log, carte, vitesse_max=0.5, precision=0.1, vitesse_detection=0.5,
-                 hauteur=None):
+                 hauteur=None, obstacles=None):
         self.log = log
         self.carte = carte
         self.vitesse_detection = vitesse_detection
-        self.deplacement = Deplacement(log, min(vitesse_max, vitesse_detection), precision, hauteur)
+        self.deplacement = Deplacement(log, min(vitesse_max, vitesse_detection), precision, hauteur, obstacles)
         self.reset()
 
     def reset(self):
         # États : STATIONNAIRE, ou ceux de Deplacement (EN_ROUTE, ARRIVE, ECHEC) une fois un point envoyé
-        self.deplacement.point = None
-        self.deplacement.hauteur.oublier()
-        self.deplacement.reset()
+        self.deplacement.oublier()
         self.state = 'STATIONNAIRE'
         self.debut = None          # heure du premier tick dans le mode
         self.enregistre = False    # enregistrement commencé (pour ne le journaliser qu'une fois)

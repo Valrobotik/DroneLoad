@@ -10,6 +10,7 @@ main_node:
     hauteur_min: 0.5              # m au-dessus du départ, bornes des hauteurs visées (missions/hauteur.py)
     hauteur_max: 2.0              # m ; à confirmer : hauteur du filet inconnue
     retard_camera_avant: 0.0      # s entre la prise d'une image de la caméra avant et sa réception ; à mesurer
+    obstacles: false              # évitement des obstacles sur /obstacles/scan (missions/obstacles.py) ; pas encore de capteur
     image_width: 640              # px, pour le centrage en épreuve 2
     ekf_origin: [45.7838, 4.8722, 170.0]   # origine EKF fictive (sans GPS, requise par GUIDED)
     delai_source: 1.0             # s : position UWB envoyée à la Pixhawk plus vieille = position non fiable

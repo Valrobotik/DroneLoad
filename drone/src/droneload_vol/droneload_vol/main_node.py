@@ -12,6 +12,9 @@ Carte : self.carte (carte_client.py) donne aux missions la carte (get, liste), l
 (ajouter) et ce que voit la caméra sol dans le repère map (arucos_vus, images_vues, enregistrer_vus).
 Mission releve : enregistre tout ce qui est vu, en stationnaire ou vers un point envoyé pendant le relevé.
 
+Obstacles : /obstacles/scan (sensor_msgs/LaserScan, repère du drone) -> self.obstacles (missions/obstacles.py),
+utilisé par Trajet si le paramètre obstacles est vrai (faux par défaut : aucun capteur ne le publie encore).
+
 /position/fiable (std_msgs/Bool, chaque tick) : même critère que la pause des missions, lu par le nœud carte.
 
 Perte de position : une mission qui en a besoin (besoin_position = True, ex. deplacement) n'est pas
@@ -19,17 +22,20 @@ appelée tant que drone.get_position() est None ; le drone reste en stationnaire
 <mode>:POSITION_PERDUE. Position revenue avant delai_position : la mission reprend où elle était. Au-delà :
 <mode>:ABANDON, stationnaire jusqu'à une nouvelle demande de mode ou la reprise en main par le pilote.
 """
+import math
+
 import rclpy
 from geometry_msgs.msg import Point
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from rclpy.qos import QoSDurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from sensor_msgs.msg import LaserScan
 from std_msgs.msg import Bool, Float32, String
 from vision_msgs.msg import Detection2DArray
 
 from .carte_client import CarteClient, declarer_parametres
 from .mavros import MavrosDrone
-from .missions import Atterrissage, Decollage, Deplacement, Epreuve1, Hauteur, Releve, run_epreuve2
+from .missions import Atterrissage, Decollage, Deplacement, Epreuve1, Hauteur, Obstacles, Releve, run_epreuve2
 
 MODES_SANS_MISSION = ('attente', 'epreuve2')   # modes traités directement par _step
 # Modes que la reprise en main par le pilote n'arrête pas : takeoff passe lui-même en GUIDED, land en LAND
@@ -58,6 +64,7 @@ class MainNode(Node):
         self.declare_parameter('hauteur_min', 0.5)      # m au-dessus du départ
         self.declare_parameter('hauteur_max', 2.0)      # m au-dessus du départ
         self.declare_parameter('retard_camera_avant', 0.0)   # s entre la prise de l'image et sa réception
+        self.declare_parameter('obstacles', False)      # évitement des obstacles (/obstacles/scan) ; pas encore de capteur
 
         log = self.get_logger()
         source = self.get_parameter('source_hauteur').value
@@ -70,15 +77,21 @@ class MainNode(Node):
                                  self.get_parameter('delai_recalage').value, source,
                                  self.get_parameter('retard_camera_avant').value)
         self.delai_position = self.get_parameter('delai_position').value
-        self.deplacement = Deplacement(log, self.get_parameter('vitesse_max').value,
-                                       self.get_parameter('precision').value, Hauteur(log, *bornes))
         self.perte_position = None   # heure du début de la perte de position (mission en pause)
         self.abandon = False
         declarer_parametres(self)
         self.carte = CarteClient(self, self.drone)
+        # Évitement des obstacles (couches 1 et 3), partagé par les missions qui se déplacent
+        self.obstacles = Obstacles(log, self.get_parameter('obstacles').value, self.carte)
+        if self.obstacles.actif:
+            log.info('Évitement des obstacles actif (/obstacles/scan)')
+        self.deplacement = Deplacement(log, self.get_parameter('vitesse_max').value,
+                                       self.get_parameter('precision').value, Hauteur(log, *bornes),
+                                       self.obstacles)
         self.releve = Releve(log, self.carte, self.get_parameter('vitesse_max').value,
                              self.get_parameter('precision').value,
-                             self.get_parameter('vitesse_detection').value, Hauteur(log, *bornes))
+                             self.get_parameter('vitesse_detection').value, Hauteur(log, *bornes),
+                             self.obstacles)
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
@@ -108,6 +121,8 @@ class MainNode(Node):
         self.create_subscription(String, '/hauteur/source_defaut', self._on_source_defaut, 10)
         self.create_subscription(Detection2DArray, '/detections', self._on_detections,
                                  qos_profile_sensor_data)
+        # Balayage horizontal des obstacles (repère du drone : x avant, y gauche), futur capteur de profondeur
+        self.create_subscription(LaserScan, '/obstacles/scan', self._on_scan, qos_profile_sensor_data)
         self.state_pub = self.create_publisher(String, '/mission/state', LATCHED)
         self.hook_pub = self.create_publisher(Bool, '/hook/cmd', 10)
         # Position jugée fiable (get_position non None), à chaque tick : le nœud carte refuse tout point
@@ -194,6 +209,14 @@ class MainNode(Node):
                                     'box': (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)})
         if self.mode == 'epreuve1' and self.target_class:
             self.epreuve1.add_frame({d['class'] for d in self.detections}, self.target_class)
+
+    def _on_scan(self, msg):
+        now = self.get_clock().now().nanoseconds / 1e9
+        angles, distances = [], []
+        for i, d in enumerate(msg.ranges):
+            angles.append(msg.angle_min + i * msg.angle_increment)
+            distances.append(d if msg.range_min <= d <= msg.range_max else math.inf)
+        self.obstacles.mettre_a_jour(angles, distances, now)
 
     def _hover(self):
         """Vol stationnaire, seulement si le drone vole sous notre contrôle (armé en GUIDED)."""

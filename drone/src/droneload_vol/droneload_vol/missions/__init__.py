@@ -10,6 +10,10 @@ reste en stationnaire (POSITION_PERDUE), la mission reprend si la position revie
 et est abandonnée au-delà (ABANDON). Pour que la reprise marche : viser des points absolus du repère
 de l'EKF (calculés une fois, gardés dans la mission), pas des déplacements comptés en temps ; et
 prévoir que les délais propres à la mission continuent de courir pendant une pause.
+
+Outils (pas des modes, utilisés par les missions) : Trajet (déplacement horizontal : point, décalage,
+vitesse ; orientation vers la route), Hauteur (hauteur de vol), Obstacles (limiteur et détours, branché
+dans Trajet). La mission calcule avec les outils et envoie une seule consigne par tick.
 """
 from .atterrissage import Atterrissage
 from .decollage import Decollage
@@ -17,6 +21,9 @@ from .deplacement import Deplacement
 from .epreuve1 import Epreuve1
 from .epreuve2 import run_epreuve2
 from .hauteur import Hauteur
+from .obstacles import Obstacles
 from .releve import Releve
+from .trajet import Trajet
 
-__all__ = ['Atterrissage', 'Decollage', 'Deplacement', 'Epreuve1', 'Hauteur', 'Releve', 'run_epreuve2']
+__all__ = ['Atterrissage', 'Decollage', 'Deplacement', 'Epreuve1', 'Hauteur', 'Obstacles', 'Releve', 'Trajet',
+           'run_epreuve2']

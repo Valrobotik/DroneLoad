@@ -20,6 +20,8 @@ from rcl_interfaces.srv import GetParameters
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Range
 
+from .reperes import cap_quaternion
+
 # Messages MAVLink demandés à l'autopilote (id, Hz) : ArduPilot ne les envoie pas tous par défaut
 STREAMS = {
     173: 20.0,   # RANGEFINDER (lidar brut) -> /mavros/rangefinder/rangefinder
@@ -293,6 +295,12 @@ class MavrosDrone:
         p, o = self._pose.pose.position, self._pose.pose.orientation
         return (p.x, p.y, p.z), (o.x, o.y, o.z, o.w)
 
+    def get_cap(self, age_max=POSE_MAX_AGE):
+        """Cap de l'EKF en rad (ENU : 0 = axe x de la carte, positif vers la gauche), ou None si la pose est
+        plus vieille que age_max."""
+        pose = self.get_pose(age_max)
+        return None if pose is None else cap_quaternion(pose[1])
+
     @property
     def source_ekf(self):
         """Source de position de l'EKF d'après EK3_SRC1_POSXY : uwb, gps, flux ; None tant que pas lu."""
@@ -382,16 +390,19 @@ class MavrosDrone:
         """Vol stationnaire (vitesse nulle), seulement si le drone vole sous notre contrôle."""
         self.send_velocity_body(0, 0, 0, 0)
 
-    def send_velocity_local(self, vx, vy, vz):
+    def send_velocity_local(self, vx, vy, vz, yaw_rate=None):
         """Vitesses dans le repère de l'EKF (map, ENU pour MAVROS : x, y, z vers le haut), en m/s ;
-        cap inchangé. Rien n'est envoyé hors GUIDED armé (pilote aux commandes, drone posé)."""
+        yaw_rate en rad/s (ENU : positif vers la gauche, MAVROS le convertit), None : cap inchangé.
+        Rien n'est envoyé hors GUIDED armé (pilote aux commandes, drone posé)."""
         if not self.guided:
             return
         msg = PositionTarget()
         msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.coordinate_frame = PositionTarget.FRAME_LOCAL_NED
-        msg.type_mask = VELOCITY_ONLY | PositionTarget.IGNORE_YAW_RATE
+        msg.type_mask = VELOCITY_ONLY if yaw_rate is not None else VELOCITY_ONLY | PositionTarget.IGNORE_YAW_RATE
         msg.velocity.x, msg.velocity.y, msg.velocity.z = float(vx), float(vy), float(vz)
+        if yaw_rate is not None:
+            msg.yaw_rate = float(yaw_rate)
         self.setpoint_pub.publish(msg)
 
     def send_velocity_body(self, vx, vy, vz, yaw_rate):

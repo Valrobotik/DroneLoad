@@ -1,12 +1,11 @@
-import math
-
 from .hauteur import Hauteur
-
-GAIN = 1.0   # 1/s : vitesse vers le point = GAIN x distance, plafonnée à vitesse_max (freinage à l'approche)
+from .trajet import Trajet
 
 
 class Deplacement:
-    """Va au point visé (x, y en m, repère map de l'EKF), puis reste en stationnaire.
+    """Mode deplacement : va au point visé (x, y en m, repère map de l'EKF), puis reste en stationnaire.
+    Sert au pilotage point par point depuis le dashboard (set_point) et aux tests ; assemble les outils
+    Trajet (horizontal) et Hauteur (vertical).
 
     z (m au-dessus du départ) facultatif : sans lui, la hauteur actuelle est gardée ; avec lui, ARRIVE veut
     dire point et hauteur atteints (missions/hauteur.py).
@@ -16,21 +15,43 @@ class Deplacement:
     """
     besoin_position = True
 
-    def __init__(self, log, vitesse_max=0.5, precision=0.1, hauteur=None):
+    def __init__(self, log, vitesse_max=0.5, precision=0.1, hauteur=None, obstacles=None):
         self.log = log
-        self.vitesse_max = vitesse_max
-        self.precision = precision
-        self.point = None
+        self.trajet = Trajet(log, vitesse_max, precision, obstacles=obstacles)
         self.hauteur = hauteur or Hauteur(log)
         self.reset()
+
+    @property
+    def point(self):
+        return self.trajet.destination
+
+    @property
+    def vitesse_max(self):
+        return self.trajet.vitesse_max
+
+    @vitesse_max.setter
+    def vitesse_max(self, v):
+        self.trajet.vitesse_max = v
+
+    @property
+    def precision(self):
+        return self.trajet.precision
 
     def reset(self):
         # États : SANS_POINT -> EN_ROUTE -> ARRIVE, ou ECHEC
         self.state = 'SANS_POINT' if self.point is None else 'EN_ROUTE'
+        self.trajet.reset()
         self.hauteur.reset()
 
+    def oublier(self):
+        """Plus de point ni de hauteur visés."""
+        self.trajet.oublier()
+        self.hauteur.oublier()
+        self.reset()
+
     def set_point(self, x, y, z=None):
-        self.point = (float(x), float(y))
+        self.trajet.oublier()   # un point renvoyé, même identique, repart de zéro
+        self.trajet.aller_a(x, y)
         self.hauteur.oublier()
         if z is not None:
             self.hauteur.set_cible(z)
@@ -55,22 +76,19 @@ class Deplacement:
                 self._set_state('ECHEC')
             drone.hover()
             return
-        x, y = drone.get_position()   # fiable : vérifié par main_node avant l'appel
-        dx, dy = self.point[0] - x, self.point[1] - y
-        distance = math.hypot(dx, dy)
-        hauteur_ok = self.hauteur.cible is None or self.hauteur.state == 'ATTEINTE'
-        if distance < self.precision and hauteur_ok:
-            if self.state != 'ARRIVE':
-                self.log.info(f'[DÉPLACEMENT] arrivé en ({x:.2f}, {y:.2f})')
-            self._set_state('ARRIVE')
-        elif self.state != 'ARRIVE' or distance >= 2 * self.precision or not hauteur_ok:
-            # Petite dérive après l'arrivée : on reste ARRIVE et on corrige sans repartir
-            self._set_state('EN_ROUTE')
-        if distance < self.precision:
-            if vz == 0.0:
-                drone.hover()
-            else:
-                drone.send_velocity_local(0, 0, vz)
+        vx, vy, yaw_rate = self.trajet.commande(drone, now)
+        if self.trajet.state == 'ECHEC':
+            self._set_state('ECHEC')
+            drone.hover()
             return
-        v = min(self.vitesse_max, GAIN * distance)
-        drone.send_velocity_local(v * dx / distance, v * dy / distance, vz)
+        hauteur_ok = self.hauteur.cible is None or self.hauteur.state == 'ATTEINTE'
+        if self.trajet.state == 'ARRIVE' and hauteur_ok:
+            self._set_state('ARRIVE')
+        elif self.state != 'ARRIVE' or not hauteur_ok:
+            self._set_state('EN_ROUTE')
+        if vx == 0.0 and vy == 0.0 and vz == 0.0 and not yaw_rate:
+            drone.hover()
+        elif yaw_rate is None:
+            drone.send_velocity_local(vx, vy, vz)
+        else:
+            drone.send_velocity_local(vx, vy, vz, yaw_rate)

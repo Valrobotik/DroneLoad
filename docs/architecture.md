@@ -136,6 +136,26 @@ Commandes de l'autopilote, toutes envoyées par `MavrosDrone` sans attendre la r
 
 Une mission règle sa hauteur avec l'outil `Hauteur` (`missions/hauteur.py`, ce n'est pas un mode) : `set_cible(z)`, ou `corriger(dz, hauteur_image, now)` avec l'écart vu par une caméra et `drone.hauteur_image(heure de réception)`. Elle envoie ensuite `send_velocity_local(vx, vy, hauteur.vz(drone, now))`. Vitesse de 0,3 m/s au plus, bornes `hauteur_min` et `hauteur_max` de `drone.yaml`. Hauteur inconnue : ni montée ni descente, `ECHEC` après 2 s.
 
+**Déplacement horizontal : outil `Trajet`** (`missions/trajet.py`, pas un mode). Il calcule, la mission assemble et envoie une seule consigne par tick :
+
+```python
+vx, vy, yaw_rate = trajet.commande(drone, now)
+drone.send_velocity_local(vx, vy, hauteur.vz(drone, now), yaw_rate)
+```
+
+| Consigne | Usage | Fin |
+|---|---|---|
+| `aller_a(x, y)` | point absolu du repère de l'EKF : zone, point d'approche de la fenêtre, retour au départ, point de la carte | `ARRIVE` à `precision` (hystérésis 2 × `precision`) |
+| `decaler(drone, dx, dy, repere)` | distance relative (`repere='drone'` : avant, gauche ; ou `'carte'`), convertie tout de suite en point absolu : traverser la fenêtre tout droit, se recentrer sur un objet vu ; une pause de la mission ne la fausse pas | `ARRIVE` |
+| `vitesse(vx, vy, repere, duree)` | vitesse imposée, renouvelée à chaque tick par un asservissement (ArUco de la fenêtre, ligne, robot) ; `duree` : s'arrête seule | `ARRIVE` au bout de `duree`, sinon jamais |
+
+Vitesse vers un point : `min(vitesse_max, distance)`, en ligne droite vers la destination ou le point de détour. Option `orienter` (couche 2 de l'évitement, forcée si les obstacles sont actifs ; désactivée pour `deplacement` et `releve`) : le drone tourne vers sa direction de marche (`yaw_rate` dans `send_velocity_local`, ENU, positif vers la gauche) et va au plus à 0,2 m/s tant que son cap en est à plus de 30° : la future caméra avant, fixe, doit voir la route. Cap : `MavrosDrone.get_cap()` (EKF). `ECHEC` si le cap manque alors qu'il est nécessaire, ou si le drone reste bloqué après 4 détours. Tests : `tests/unitaires/test_trajet.py`, `tests/simu/trajet.py`.
+
+**Évitement des obstacles : outil `Obstacles`** (`missions/obstacles.py`, branché dans `Trajet`). Entrée : `/obstacles/scan` (`sensor_msgs/LaserScan`, repère du drone, angle 0 vers l'avant), lu par `main_node`. **Aucun capteur ne le publie encore** : le futur nœud de la caméra de profondeur avant (RealSense) le produira (ex. `depthimage_to_laserscan`). Paramètre `obstacles` de `main_node` (faux par défaut : aucune limite).
+- Couche 1, limiteur : vitesse vers l'obstacle le plus proche du couloir de marche (demi-largeur 0,6 m) plafonnée à `0,8 × (distance − 0,8 m)`, nulle à moins de 0,8 m ; balayage absent ou de plus de 0,3 s : 0,2 m/s au plus (`AVEUGLE`).
+- Couche 3, contournement : bloqué plus de 2 s → point intermédiaire décalé sur le côté juste assez pour dégager la route d'après les points vus (+ 0,2 m, 2,5 m au plus), du même côté que les détours précédents ; obstacles vus ajoutés à la carte (type `obstacle`, cases de 0,5 m) pour le retour. Planification du retour sur la carte : à faire.
+- Testé seulement sur des balayages synthétiques (`tests/unitaires/test_obstacles.py`) : pas de capteur d'obstacles en simu.
+
 **Capteur de hauteur** : lidar (jeu de sources 1) ou baromètre (jeu 2), choisi par le code (`set_source_hauteur`, commande MAVLink 42007), capteur de départ `source_hauteur` de `drone.yaml`.
 - Une mission demande `baro`, attend `drone.source_hauteur == 'baro'`, puis redemande `lidar`, loin de tout obstacle. Mission arrêtée avant : le capteur de `drone.yaml` est redemandé.
 - Retour au lidar en vol seulement si le lidar est valide et sans saut (20 cm en 0,3 s) depuis 1 s.
@@ -159,7 +179,7 @@ Même règle pour la position : `get_position()` renvoie la position de l'EKF (x
 | `land` | `Atterrissage` : mode LAND jusqu'au désarmement, seulement depuis GUIDED ; dans un autre mode, le pilote a la main : `REFUSE`, rien n'est envoyé ; drone déjà désarmé : `POSE` | `LAND` → `DESCENTE` → `POSE` (ou `REFUSE`) |
 | `epreuve1` | `Epreuve1` (drone en stationnaire) : cible validée si seule la classe demandée est détectée sur ≥ 80 % des images en 2 s, puis le crochet s'ouvre ; `SANS_VISION` (signalé) si aucune image analysée sur une fenêtre de 2 s, retour en `RECHERCHE` quand les images reviennent | `RECHERCHE` → `TROUVEE` (ou `SANS_VISION`) |
 | `epreuve2` | `run_epreuve2` : se tourne vers la vache et avance tant qu'elle est centrée | `SUIVI` |
-| `deplacement` | `Deplacement` : va au point visé (`set_point`, repère de l'EKF) à la hauteur actuelle, ou à la hauteur `z` donnée (`ARRIVE` = point et hauteur atteints), vitesse `min(vitesse_max, distance)` (0,5 m/s au plus), puis stationnaire ; hauteur inconnue : stationnaire, `ECHEC` si elle le reste plus de 2 s. Mission qui a besoin de la position (voir ci-dessous) | `SANS_POINT`, `EN_ROUTE` → `ARRIVE` (ou `ECHEC`, `POSITION_PERDUE`, `ABANDON`) |
+| `deplacement` | `Deplacement` (outils `Trajet` + `Hauteur` ; pilotage point par point depuis le dashboard et tests) : va au point visé (`set_point`, repère de l'EKF) à la hauteur actuelle, ou à la hauteur `z` donnée (`ARRIVE` = point et hauteur atteints), vitesse `min(vitesse_max, distance)` (0,5 m/s au plus), puis stationnaire ; hauteur inconnue : stationnaire, `ECHEC` si elle le reste plus de 2 s. Mission qui a besoin de la position (voir ci-dessous) | `SANS_POINT`, `EN_ROUTE` → `ARRIVE` (ou `ECHEC`, `POSITION_PERDUE`, `ABANDON`) |
 | `releve` | `Releve` : enregistre sur la carte tout ce que voit la caméra sol (section « Carte de la volière »), en stationnaire, ou vers un point envoyé par `set_point` pendant le relevé (point oublié à chaque entrée dans le mode). Vitesse plafonnée à `vitesse_detection` (0,5 m/s, réglage commun aux missions qui détectent en avançant), même si `vitesse_max` est plus haute. Rien d'enregistré pendant `DELAI_STABILISATION` (3 s, constante de `releve.py`) après l'entrée dans le mode : précaution, non mesurée sur le vrai drone, contre un EKF qui se recale encore juste après le décollage (flux optique peu fiable près du sol). Besoin de la position | `STATIONNAIRE`, puis ceux de `deplacement` |
 
 Une mission ne bloque jamais : elle envoie une demande, puis vérifie le résultat aux ticks suivants. Elle réessaie toutes les secondes si la demande est refusée. À chaque demande de mode, même identique au mode en cours (relancer un `takeoff` en `ECHEC`), les missions sont remises à zéro et, sauf en `takeoff`, une vitesse nulle est envoyée tout de suite : sinon ArduPilot garderait la consigne de vitesse du mode précédent jusqu'à `GUID_TIMEOUT`. Une erreur dans une mission est journalisée et met le drone en stationnaire, sans arrêter le nœud.
