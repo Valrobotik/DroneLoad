@@ -507,6 +507,9 @@ class MavrosDrone:
         if (self._posxy is None and self.param_client.service_is_ready()
                 and (self._params_demande is None or now - self._params_demande > PARAM_DELAI)):
             # Paramètres lus par MAVROS après la connexion : redemandés jusqu'à la réponse
+            if self._params_demande is not None:
+                self.log.warning('Paramètres de l\'EKF : pas de réponse valide de MAVROS, redemandés',
+                                 throttle_duration_sec=30.0)
             self._params_demande = demande = now
             future = self.param_client.call_async(GetParameters.Request(names=PARAMS_SOURCES))
             future.add_done_callback(lambda f: self._on_posxy(f, demande))
@@ -533,11 +536,17 @@ class MavrosDrone:
     def _on_posxy(self, future, demande):
         if self._params_demande != demande:
             return   # réponse trop tardive, ou autopilote reconnecté : redemandé depuis
-        self._params_demande = None
-        result = future.result() if future.exception() is None else None
+        erreur = future.exception()
+        result = future.result() if erreur is None else None
         if result is None or len(result.values) != len(PARAMS_SOURCES) \
                 or any(v.type != ParameterType.PARAMETER_INTEGER for v in result.values):
+            # Demande laissée en cours : _housekeeping la refait après PARAM_DELAI
+            self.log.warning(f'Paramètres {", ".join(PARAMS_SOURCES)} illisibles par MAVROS'
+                             + (f' ({erreur!r})' if erreur is not None else '')
+                             + ' : source de position et capteur de hauteur inconnus, nouvel essai',
+                             throttle_duration_sec=30.0)
             return
+        self._params_demande = None
         self._sources = {nom: v.integer_value for nom, v in zip(PARAMS_SOURCES, result.values)}
         self._posxy = self._sources['EK3_SRC1_POSXY']
         self.log.info(f'Source de position de l\'EKF : EK3_SRC1_POSXY {self._posxy} '

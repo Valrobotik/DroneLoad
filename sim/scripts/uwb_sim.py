@@ -53,10 +53,10 @@ class UwbSim(Node):
         for p in params:
             if p.name == 'actif':
                 self.actif = bool(p.value)
-                self.get_logger().warn('UWB simulé ' + ('rétabli' if self.actif else 'EN PANNE'))
+                self.get_logger().warning('UWB simulé ' + ('rétabli' if self.actif else 'EN PANNE'))
             elif p.name == 'taux_sauts':
                 self.taux_sauts = float(p.value)
-                self.get_logger().warn(f'UWB simulé : {100 * self.taux_sauts:.0f} % de mesures décalées de {SAUT} m')
+                self.get_logger().warning(f'UWB simulé : {100 * self.taux_sauts:.0f} % de mesures décalées de {SAUT} m')
         return SetParametersResult(successful=True)
 
     def _on_verite(self, msg):
