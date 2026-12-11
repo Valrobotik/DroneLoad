@@ -67,6 +67,8 @@ Les tests (unitaires et de bout en bout dans la simu) et leur lanceur sont décr
 | `mavros` | MAVLink ↔ ROS 2 (`/mavros/...`), avec le même `mavros.launch.py` que sur le drone |
 | `bridge` | capteurs Gazebo → ROS 2 (`sim/bridge.yaml`) |
 | `uwb` | UWB simulé (`sim/scripts/uwb_sim.py`) : vérité terrain Gazebo (`/sim/drone/pose`) dégradée comme un tag DWM1001 (10 Hz, bruit 0,10 m, pertes) → `/uwb/pose` ; panne : `ros2 param set /uwb_sim actif false` ; sauts (mesures décalées de 2 m) : `ros2 param set /uwb_sim taux_sauts 0.3` |
+| `robot` | robot sol PULL-E simulé (`sim/scripts/robot_sim.py`, règlement 2027, annexe 5) : se déplace selon y dans Gazebo (`/sim/robot/cmd_vel`, plugin VelocityControl) et répond sur son UART, un port TCP local (5610) qui tient lieu de liaison série 57600 8N1 : reçoit `D` / `G` / `A`, renvoie à l'arrêt toutes les 100 ms `N`, `F` (premier ArUco d'alignement 2 ou 3 validé, ordre libre), `S` (second, 3 fois) puis le chiffre de la zone en boucle. Alignement : arrêt à moins de 3 cm (en y) d'un ArUco, jugé sur la vérité terrain `/sim/robot/pose`. Paramètres : `ros2 param set /robot_sim zone 3` (défaut 1), `vitesse` (0,10 m/s), `tolerance` (0,03 m). Droite = -y (hypothèse). Remise à zéro : `./scripts/reset_robot.sh`. Un seul client UART à la fois ; pour le piloter à la main : `docker compose stop esp32`, puis `docker compose exec companion python3 sim/scripts/robot_console.py` (touches d, g, a). Voir [robot/README.md](../robot/README.md) |
+| `esp32` | ESP32 posé sur le robot (`robot/esp32_sim.py`), **squelette** : UART du robot ↔ broker MQTT, envoie `robot/ping` ; le relais des commandes et de l'état du robot sera écrit avec le vrai ESP32 et `mqtt_server` |
 | `companion` | conteneur de développement (tests, `ros2 topic ...`) |
 | `drone` | profil `drone` : code du drone (`drone.launch.py sim:=true`), relancé après `restart_script` |
 | `mqtt` | broker MQTT, même rôle que le mosquitto de la Pi |
@@ -83,6 +85,7 @@ Tous les conteneurs partagent le même réseau et se parlent sur `127.0.0.1`. Le
 | `/stereo/color/image_raw`, `/stereo/depth/image_raw`, `/stereo/camera_info` | Image, CameraInfo | Gazebo `rgbd_camera` (type RealSense D435), vers l'avant | caméra de profondeur USB vers l'avant |
 | `/mavros/...` | état, pose, commandes | SITL via MAVROS | Pixhawk via MAVROS (`/dev/ttyAMA0:921600`) |
 | `/clock` | Clock | Gazebo | — |
+| `/sim/robot/pose`, `/sim/robot/cmd_vel` | PoseStamped, Twist | vérité terrain et consigne du robot sol (service `robot`) ; jamais lus par le code du drone | — (le robot PULL-E est fourni par l'organisation) |
 
 Le MTF-01 (flux optique + lidar) est branché sur la Pixhawk : en simu il est transmis directement à l'autopilote, pas à ROS (flux optique calculé par le SITL, lidar Gazebo envoyé au SITL par le plugin ArduPilot). L'altitude estimée se lit dans `/mavros/local_position/pose`, la distance lidar dans `/mavros/optical_flow/ground_distance` (ou `/mavros/rangefinder/rangefinder` après avoir demandé le message RANGEFINDER à ArduPilot, `/mavros/set_message_interval` id 173).
 

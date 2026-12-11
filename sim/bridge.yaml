@@ -41,3 +41,16 @@
   ros_type_name: geometry_msgs/msg/PoseStamped
   gz_type_name: gz.msgs.Pose
   direction: GZ_TO_ROS
+
+# Robot sol PULL-E (sim/scripts/robot_sim.py) : consigne de vitesse vers Gazebo (plugin VelocityControl du modèle)
+# et vérité terrain de sa pose (alignement jugé par robot_sim, tests) ; jamais utilisées par le code du drone.
+- ros_topic_name: /sim/robot/cmd_vel
+  gz_topic_name: /model/robot/cmd_vel
+  ros_type_name: geometry_msgs/msg/Twist
+  gz_type_name: gz.msgs.Twist
+  direction: ROS_TO_GZ
+- ros_topic_name: /sim/robot/pose
+  gz_topic_name: /model/robot/pose
+  ros_type_name: geometry_msgs/msg/PoseStamped
+  gz_type_name: gz.msgs.Pose
+  direction: GZ_TO_ROS

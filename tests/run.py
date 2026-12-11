@@ -7,8 +7,8 @@
 
 Pour chaque test de simulation, le lanceur prépare la simu Docker comme il faut : il la démarre si elle
 ne tourne pas, avec ou sans l'UWB simulé (PARAM_UWB), avec ou sans le code du drone (service drone,
-arrêté pour smoke), remet le drone au départ
-(sim/scripts/reset_drone.sh) puis lance le test dans le bon conteneur. Les tests sont regroupés pour
+arrêté pour smoke), avec ou sans le faux ESP32 du robot sol (service esp32), remet le robot sol et le
+drone au départ (sim/scripts/reset_robot.sh, reset_drone.sh) puis lance le test dans le bon conteneur. Les tests sont regroupés pour
 changer de config le moins possible. Changer la config UWB demande de redémarrer toute la simu (un
 SITL recréé seul laisse MAVROS et le code du drone sur les paramètres de l'ancien) : le lanceur le fait
 pour une simu qu'il a démarrée ; une simu lancée à la main dans l'autre config n'est jamais touchée, le
@@ -47,6 +47,7 @@ class Test:
     drone: bool = True          # service drone (code du drone) lancé ; False : arrêté pendant le test
     reset: bool = True          # drone remis au départ avant le test
     cap: object = None          # cap de départ en degrés (reset_drone.sh <cap>) ; None : celui du monde
+    esp32: bool = True          # faux ESP32 du robot sol lancé ; False : arrêté (le test tient l'UART du robot)
 
 
 TESTS = {
@@ -65,11 +66,13 @@ TESTS = {
                 'python3 tests/simu/uwb.py', uwb=True),
     'uwb_cap': Test('position UWB, drone tourné de 90° au départ : EKF au bon endroit (cap non fourni par l\'UWB)',
                     'python3 tests/simu/uwb.py --court', uwb=True, cap=90),
+    'robot': Test('robot sol PULL-E simulé : déplacement, butées, réponses UART, alignements, zone',
+                  'python3 tests/simu/robot.py', drone=False, reset=False, esp32=False),
     'uwb_pilote': Test('pilote du tag UWB contre un faux tag (sans Gazebo)',
                        '. drone/install/setup.bash && python3 tests/simu/uwb_pilote.py', reset=False),
 }
 SUITES = {
-    'base': ['unitaires', 'smoke', 'mission', 'carte'],
+    'base': ['unitaires', 'smoke', 'robot', 'mission', 'carte'],
     'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'uwb_pilote'],
 }
 SUITES['tout'] = SUITES['base'] + SUITES['avec_uwb']
@@ -129,10 +132,18 @@ class Simu:
             print(f'  simu démarrée ({"avec" if self.uwb else "sans"} UWB'
                   f'{", code du drone" if test.drone else ""})', flush=True)
             self.compose(*(['--profile', 'drone'] if test.drone else []), 'up', '-d')
+            if not test.esp32:
+                self.compose('stop', 'esp32')
             self.demarree = True
             if test.drone:
                 self.attendre_drone()
             return
+        if test.esp32 and 'esp32' not in services:
+            print('  faux ESP32 relancé (service esp32)', flush=True)
+            self.compose('start', 'esp32')
+        elif not test.esp32 and 'esp32' in services:
+            print('  faux ESP32 arrêté le temps du test (service esp32)', flush=True)
+            self.compose('stop', 'esp32')
         if test.drone and 'drone' not in services:
             print('  code du drone lancé (service drone)', flush=True)
             self.compose('--profile', 'drone', 'up', '-d')
@@ -150,15 +161,30 @@ class Simu:
         print(f'  ATTENTION : code du drone pas prêt après {DRONE_DELAI} s (docker compose logs drone)', flush=True)
         return False
 
+    @staticmethod
+    def script(nom):
+        """Commande pour lancer sim/scripts/<nom> ; None sous Windows sans Git Bash."""
+        script = SIM / 'scripts' / nom
+        if platform.system() != 'Windows':
+            return [str(script)]
+        bash = shutil.which('bash')   # Git Bash dans le PATH
+        return None if bash is None else [bash, script.as_posix()]
+
+    def reset_robot(self):
+        commande = self.script('reset_robot.sh')
+        if commande is None:
+            print('  Git Bash introuvable : robot sol pas remis au départ', flush=True)
+            return
+        env = dict(os.environ, PARAM_UWB='uwb' if self.uwb else '')
+        r = subprocess.run(commande, cwd=SIM, env=env, capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f'  ATTENTION : robot sol pas remis au départ : {r.stderr.strip()}', flush=True)
+
     def reset(self, attente, cap=None):
-        script = SIM / 'scripts' / 'reset_drone.sh'
-        commande = [str(script)]
-        if platform.system() == 'Windows':
-            bash = shutil.which('bash')   # Git Bash dans le PATH
-            if bash is None:
-                print('  Git Bash introuvable : drone pas remis au départ', flush=True)
-                return
-            commande = [bash, script.as_posix()]
+        commande = self.script('reset_drone.sh')
+        if commande is None:
+            print('  Git Bash introuvable : drone pas remis au départ', flush=True)
+            return
         if cap is not None:
             commande.append(str(cap))
         env = dict(os.environ, PARAM_UWB='uwb' if self.uwb else '')
@@ -273,6 +299,7 @@ def main():
                     journal.write_text(f'Test sauté : {e}\n')
                     bilan.append((nom, False, time.monotonic() - debut))
                     continue
+                simu.reset_robot()
                 if test.reset:
                     simu.reset(args.attente, test.cap)
                 code = simu.executer(test, journal)

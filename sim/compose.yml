@@ -92,6 +92,18 @@ services:
     <<: *ros
     command: python3 /workspace/sim/scripts/uwb_sim.py
 
+  # Robot sol PULL-E (règlement 2027) : se déplace dans Gazebo, UART du règlement sur le port TCP 5610.
+  # Remise à zéro : ./scripts/reset_robot.sh ; à la main : scripts/robot_console.py (voir robot/README.md)
+  robot:
+    <<: *ros
+    command: python3 /workspace/sim/scripts/robot_sim.py
+
+  # ESP32 posé sur le robot (squelette) : UART du robot <-> MQTT ; le relais sera écrit avec le vrai ESP32
+  esp32:
+    <<: *ros
+    depends_on: [robot, mqtt]
+    command: python3 -u /workspace/robot/esp32_sim.py
+
   # Conteneur de développement : docker compose exec companion bash
   companion:
     <<: *ros

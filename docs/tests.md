@@ -48,6 +48,7 @@ Pour regarder un test dans la vue 3D : lancer d'abord la simu à la main avec `-
 |---|---|---|---|
 | `unitaires` | changements de repère de la carte (`reperes.py`) : caméra sol vers la carte, fenêtre par ses ArUco (recto, verso, tournée) | aucune | < 1 s |
 | `smoke` | autopilote seul : MAVROS, caméras, lidar, GUIDED refusé par MAVLink (`FLTMODE_GCSBLOCK`), GUIDED à la radio simulée et armement, décollage à 1 m, 5 s de stationnaire, atterrissage. Ne teste pas le code de `drone/` | sans le code du drone | 1 min |
+| `robot` | robot sol PULL-E simulé, piloté par son UART comme le fera l'ESP32 (faux ESP32 arrêté) : `N` toutes les 100 ms à l'arrêt, vitesse, rien envoyé en mouvement, arrêt hors tolérance → `N`, ArUco 3 puis 2 → `F`, `S` ×3, chiffre de la zone, arrêt seul en butée, zone changée par paramètre. Mesures en temps simulé | sans le code du drone | 1,2 min |
 | `mission` | 2 cycles décollage / attente stable 5 s / atterrissage commandés par MQTT comme le dashboard, GUIDED à la radio simulée ; `takeoff` attend GUIDED sans armer ; `land` refusé quand le pilote a repris la main (FlowHold) ; pose 3D de l'ArUco 0 cohérente avec le lidar | code du drone | 1,5 min |
 | `carte` | carte en stationnaire (mission `releve`) : rien enregistré pendant `DELAI_STABILISATION` après l'entrée dans le mode, ArUco 0 placé à moins de 8 cm (erreur moyenne de l'EKF pendant l'enregistrement retirée), EKF à moins de 30 cm de la vérité, `reset_carte` | sans UWB | 1 min |
 | `carte_uwb` | idem, avec l'UWB | avec UWB | 1 min |
@@ -57,11 +58,11 @@ Pour regarder un test dans la vue 3D : lancer d'abord la simu à la main avec `-
 | `uwb_cap` | même EKF que `uwb`, drone posé tourné de 90° au départ (`reset_drone.sh 90`) : l'UWB ne donne pas de cap, la position de l'EKF ne doit pas tourner avec le drone (décollage, stationnaire 20 s, décalage EKF / vérité, atterrissage) | avec UWB | 1,5 min |
 | `uwb_pilote` | pilote du vrai tag UWB (`uwb.py`) contre un faux tag : décodage TLV, ancres, tag muet, port déjà ouvert | code du drone construit | 0,5 min |
 
-Suites : `base` (unitaires, smoke, mission, carte), `avec_uwb` (uwb, uwb_cap, position, carte_uwb, carte_mouvement, uwb_pilote), `tout` (les deux, ~17 min).
+Suites : `base` (unitaires, smoke, robot, mission, carte), `avec_uwb` (uwb, uwb_cap, position, carte_uwb, carte_mouvement, uwb_pilote), `tout` (les deux, ~17 min).
 
 Le détail de chaque test (étapes, seuils) est en tête de son fichier dans `tests/simu/`.
 
-**Quel test après une modification ?** Tout changement de `drone/` : au moins `mission` (le code du drone doit avoir tourné, `smoke` ne suffit pas). Missions, position, UWB : `position`, `uwb`. Carte : `carte`, `carte_mouvement`, `unitaires`. Paramètres ArduPilot ou monde Gazebo : `smoke`, puis `mission`.
+**Quel test après une modification ?** Tout changement de `drone/` : au moins `mission` (le code du drone doit avoir tourné, `smoke` ne suffit pas). Missions, position, UWB : `position`, `uwb`. Carte : `carte`, `carte_mouvement`, `unitaires`. Paramètres ArduPilot ou monde Gazebo : `smoke`, puis `mission`. Robot sol (`robot_sim.py`, `esp32_sim.py`) : `robot`.
 
 **Ce que les tests ne couvrent pas** : le vrai drone et la vraie Pi (caméra, servo, MAVROS en série, vrai tag UWB) ; le flux optique simulé n'a qu'un bruit blanc générique (`SIM_FLOW_RND` 0,10 rad/s d'amplitude, soit un écart-type de 0,058, deux fois le défaut du SITL, pas mesuré sur le MTF-01P ; suite vérifiée aussi à 0,15) et des erreurs d'échelle de +5 % en latéral et −3 % en marche avant (`FLOW_FXSCALER` 50, `FLOW_FYSCALER` −30) ; ni biais, ni pertes de suivi sur un sol uni : la dérive réelle sera sans doute plus forte.
 

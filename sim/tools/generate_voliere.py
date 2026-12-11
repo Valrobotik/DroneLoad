@@ -48,8 +48,9 @@ A3 = (0.297, 0.42)
 CACHE_X = 1.98
 CACHE_Y = (-1.76, 1.86)
 CACHE_H = 0.45            # non donnée ; < 50 cm (seule la zone B a des objets plus hauts)
-ROBOT = (1.40, -0.27)     # se déplace selon y ; ArUco 1 sur le dessus
+ROBOT = (1.40, -0.27)     # pose de départ ; se déplace selon y (sim/scripts/robot_sim.py) ; ArUco 1 dessus
 ROBOT_TAILLE = (0.30, 0.25, 0.15)  # non donnée
+ROBOT_MASSE = 2.0         # kg, non donnée
 ARUCOS_ALIGNEMENT_X = 2.72
 ARUCOS_ALIGNEMENT = [(2, -0.10), (3, 1.08)]
 
@@ -222,11 +223,34 @@ def fenetre():
 
 
 def robot():
-    lz = ROBOT_TAILLE[2]
-    return "\n".join([
-        boite("corps", (0, 0, lz / 2, 0, 0, 0), ROBOT_TAILLE, (0.6, 0.21, 0.34), collision=True),
+    """Robot PULL-E : modèle mobile (non statique), déplacé par sim/scripts/robot_sim.py en vitesse
+    (/model/robot/cmd_vel, plugin VelocityControl) ; sa pose est publiée sur /model/robot/pose
+    (pontée vers /sim/robot/pose, vérité terrain)."""
+    lx, ly, lz = ROBOT_TAILLE
+    m = ROBOT_MASSE
+    ixx, iyy, izz = (m * (b * b + c * c) / 12 for b, c in ((ly, lz), (lx, lz), (lx, ly)))
+    corps = "\n".join([
+        f'        <inertial><pose>0 0 {lz / 2:.4g} 0 0 0</pose><mass>{m:g}</mass><inertia><ixx>{ixx:.4g}</ixx>'
+        f'<iyy>{iyy:.4g}</iyy><izz>{izz:.4g}</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>',
+        # Sans frottement : le robot roule (roues non modélisées), la vitesse est imposée par VelocityControl
+        boite("corps", (0, 0, lz / 2, 0, 0, 0), ROBOT_TAILLE, (0.6, 0.21, 0.34), collision=True).replace(
+            '</geometry></collision>',
+            '</geometry><surface><friction><ode><mu>0</mu><mu2>0</mu2></ode></friction></surface></collision>'),
         aruco("aruco_1", 1, (0, 0, lz + 0.001, 0, 0, 0)),
     ])
+    return (f'    <model name="robot">\n      <pose>{fmt((*ROBOT, 0, 0, 0, 0))}</pose>\n'
+            f'      <link name="link">\n{corps}\n      </link>\n'
+            '      <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl"/>\n'
+            '      <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">\n'
+            '        <publish_link_pose>false</publish_link_pose>\n'
+            '        <publish_sensor_pose>false</publish_sensor_pose>\n'
+            '        <publish_collision_pose>false</publish_collision_pose>\n'
+            '        <publish_visual_pose>false</publish_visual_pose>\n'
+            '        <publish_nested_model_pose>false</publish_nested_model_pose>\n'
+            '        <publish_model_pose>true</publish_model_pose>\n'
+            '        <use_pose_vector_msg>false</use_pose_vector_msg>\n'
+            '        <update_frequency>50</update_frequency>\n'
+            '      </plugin>\n    </model>\n\n')
 
 
 def cache():
@@ -327,8 +351,8 @@ def main():
     for i, (x, y, lacet) in enumerate(OBSTACLES, 1):
         sdf += modele(f"obstacle_{i}", obstacle(), pose=(x, y, 0, 0, 0, lacet))
     sdf += modele("cache_visuel", cache())
-    # Robot : modèle à part pour pouvoir le déplacer (gz service set_pose) ; immobile pour l'instant
-    sdf += modele("robot", robot(), pose=(*ROBOT, 0, 0, 0, 0))
+    # Robot : modèle mobile, piloté par sim/scripts/robot_sim.py, remis au départ par sim/scripts/reset_robot.sh
+    sdf += robot()
     sdf += "  </world>\n</sdf>\n"
     OUT.write_text(sdf, encoding="utf-8")
     print(f"Monde écrit dans {OUT}")
