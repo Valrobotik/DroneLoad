@@ -11,21 +11,14 @@ et est abandonnée au-delà (ABANDON). Pour que la reprise marche : viser des po
 de l'EKF (calculés une fois, gardés dans la mission), pas des déplacements comptés en temps ; et
 prévoir que les délais propres à la mission continuent de courir pendant une pause.
 
-Outils (pas des modes, utilisés par les missions) : Trajet (déplacement horizontal : point, décalage,
-vitesse ; orientation vers la route), Hauteur (hauteur de vol), Obstacles (limiteur et détours, branché
-dans Trajet), Centrer (se placer sur une cible vue par la caméra sol ou avant). La mission calcule avec les outils et envoie une seule consigne par tick.
+Les outils qu'elles utilisent (Trajet, Hauteur, Obstacles, Centrer) sont dans droneload_vol.outils.
 """
 from .atterrissage import Atterrissage
-from .centrer import Centrer
 from .centrer_aruco import CentrerAruco
 from .decollage import Decollage
 from .deplacement import Deplacement
 from .epreuve1 import Epreuve1
 from .epreuve2 import run_epreuve2
-from .hauteur import Hauteur
-from .obstacles import Obstacles
 from .releve import Releve
-from .trajet import Trajet
 
-__all__ = ['Atterrissage', 'Centrer', 'CentrerAruco', 'Decollage', 'Deplacement', 'Epreuve1', 'Hauteur', 'Obstacles', 'Releve', 'Trajet',
-           'run_epreuve2']
+__all__ = ['Atterrissage', 'CentrerAruco', 'Decollage', 'Deplacement', 'Epreuve1', 'Releve', 'run_epreuve2']

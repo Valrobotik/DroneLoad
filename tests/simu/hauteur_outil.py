@@ -20,7 +20,8 @@ from rclpy.qos import qos_profile_sensor_data
 
 from commun import DRONE_YAML, SOL_VERITE, UWB_ATTENDU, Etapes, Pixhawk, Radio, attendre, param_drone
 from droneload_vol.mavros import MavrosDrone
-from droneload_vol.missions import Decollage, Hauteur
+from droneload_vol.missions import Decollage
+from droneload_vol.outils import Hauteur
 
 CORRECTION = 0.20       # m
 BRUIT = 0.05            # m, écart-type des mesures simulées

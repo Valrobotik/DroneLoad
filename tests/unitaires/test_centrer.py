@@ -1,4 +1,4 @@
-"""Tests de l'outil Centrer (missions/centrer.py) avec la caméra sol, sans ROS.
+"""Tests de l'outil Centrer (outils/centrer.py) avec la caméra sol, sans ROS.
 
 Lancement : python3 tests/run.py unitaires (ou python3 -m pytest tests/unitaires, ou python3 <ce fichier>)
 """
@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'drone' / 'src' / 'droneload_vol'))   # paquet droneload_vol
-from droneload_vol.missions.centrer import DEPLACEMENT_MIN, REJETS_REPRISE, Centrer  # noqa: E402
-from droneload_vol.missions.trajet import Trajet  # noqa: E402
+from droneload_vol.outils.centrer import DEPLACEMENT_MIN, REJETS_REPRISE, Centrer  # noqa: E402
+from droneload_vol.outils.trajet import Trajet  # noqa: E402
 
 PAS = 0.05   # s, comme main_node (20 Hz)
 

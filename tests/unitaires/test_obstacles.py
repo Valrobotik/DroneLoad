@@ -1,4 +1,4 @@
-"""Tests de l'outil Obstacles (missions/obstacles.py), seul et branché dans Trajet, sans ROS.
+"""Tests de l'outil Obstacles (outils/obstacles.py), seul et branché dans Trajet, sans ROS.
 
 Balayages synthétiques calculés depuis des obstacles ronds placés sur la carte (aucun capteur réel).
 Lancement : python3 tests/run.py unitaires (ou python3 -m pytest tests/unitaires, ou python3 <ce fichier>)
@@ -8,8 +8,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'drone' / 'src' / 'droneload_vol'))   # paquet droneload_vol
-from droneload_vol.missions.obstacles import D_SECU, DEMI_COULOIR, VITESSE_AVEUGLE, Obstacles  # noqa: E402
-from droneload_vol.missions.trajet import Trajet  # noqa: E402
+from droneload_vol.outils.obstacles import D_SECU, DEMI_COULOIR, VITESSE_AVEUGLE, Obstacles  # noqa: E402
+from droneload_vol.outils.trajet import Trajet  # noqa: E402
 
 PAS = 0.05
 ANGLES = [math.radians(a) for a in range(-42, 43, 2)]   # champ de 84° vers l'avant, comme une caméra de profondeur

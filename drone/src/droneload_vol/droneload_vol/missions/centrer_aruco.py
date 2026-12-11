@@ -1,6 +1,6 @@
-from .centrer import Centrer
-from .hauteur import Hauteur
-from .trajet import Trajet
+from ..outils.centrer import Centrer
+from ..outils.hauteur import Hauteur
+from ..outils.trajet import Trajet
 
 
 class CentrerAruco:

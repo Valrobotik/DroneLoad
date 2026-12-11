@@ -1,4 +1,4 @@
-"""Tests de l'outil Hauteur (missions/hauteur.py) et de la hauteur dans Deplacement, sans ROS.
+"""Tests de l'outil Hauteur (outils/hauteur.py) et de la hauteur dans Deplacement, sans ROS.
 
 Lancement : python3 tests/run.py unitaires (ou python3 -m pytest tests/unitaires, ou python3 <ce fichier>)
 """
@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'drone' / 'src' / 'droneload_vol'))   # paquet droneload_vol
 from droneload_vol.missions.deplacement import Deplacement  # noqa: E402
-from droneload_vol.missions.hauteur import VITESSE_MAX, Hauteur  # noqa: E402
+from droneload_vol.outils.hauteur import VITESSE_MAX, Hauteur  # noqa: E402
 
 PAS = 0.05   # s, comme main_node (20 Hz)
 

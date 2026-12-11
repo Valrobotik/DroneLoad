@@ -1,4 +1,4 @@
-"""Tests de l'outil Centrer (missions/centrer.py) avec la caméra avant, sans ROS.
+"""Tests de l'outil Centrer (outils/centrer.py) avec la caméra avant, sans ROS.
 
 La caméra avant n'est pas encore sur le drone, et aucun nœud ne lit celle de la simu : ces tests vérifient le calcul de l'outil (se placer
 face à une cible, à une distance donnée, cap vers elle), qui restera le même avec la vraie caméra.
@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'drone' / 'src' / 'droneload_vol'))   # paquet droneload_vol
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from droneload_vol.missions.centrer import Centrer, ecart_vertical  # noqa: E402
-from droneload_vol.missions.trajet import Trajet, ecart_angle  # noqa: E402
+from droneload_vol.outils.centrer import Centrer, ecart_vertical  # noqa: E402
+from droneload_vol.outils.trajet import Trajet, ecart_angle  # noqa: E402
 from droneload_vol.reperes import Camera, quaternion_cap  # noqa: E402
 from test_centrer import Drone, Log, crochet, voler  # noqa: E402
 

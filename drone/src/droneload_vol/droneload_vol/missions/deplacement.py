@@ -1,5 +1,5 @@
-from .hauteur import Hauteur
-from .trajet import Trajet
+from ..outils.hauteur import Hauteur
+from ..outils.trajet import Trajet
 
 
 class Deplacement:
@@ -8,7 +8,7 @@ class Deplacement:
     Trajet (horizontal) et Hauteur (vertical).
 
     z (m au-dessus du départ) facultatif : sans lui, la hauteur actuelle est gardée ; avec lui, ARRIVE veut
-    dire point et hauteur atteints (missions/hauteur.py).
+    dire point et hauteur atteints (outils/hauteur.py).
 
     Mission qui a besoin de la position (besoin_position) : main_node ne l'appelle que si
     drone.get_position() est fiable, et la met en pause sinon. Ne bloque jamais.

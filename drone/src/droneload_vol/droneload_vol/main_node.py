@@ -12,7 +12,7 @@ Carte : self.carte (carte_client.py) donne aux missions la carte (get, liste), l
 (ajouter) et ce que voit la caméra sol dans le repère map (arucos_vus, images_vues, enregistrer_vus).
 Mission releve : enregistre tout ce qui est vu, en stationnaire ou vers un point envoyé pendant le relevé.
 
-Obstacles : /obstacles/scan (sensor_msgs/LaserScan, repère du drone) -> self.obstacles (missions/obstacles.py),
+Obstacles : /obstacles/scan (sensor_msgs/LaserScan, repère du drone) -> self.obstacles (outils/obstacles.py),
 utilisé par Trajet si le paramètre obstacles est vrai (faux par défaut : aucun capteur ne le publie encore).
 
 /position/fiable (std_msgs/Bool, chaque tick) : même critère que la pause des missions, lu par le nœud carte.
@@ -35,7 +35,8 @@ from vision_msgs.msg import Detection2DArray
 
 from .carte_client import CarteClient, declarer_parametres
 from .mavros import MavrosDrone
-from .missions import Atterrissage, CentrerAruco, Decollage, Deplacement, Epreuve1, Hauteur, Obstacles, Releve, run_epreuve2
+from .missions import Atterrissage, CentrerAruco, Decollage, Deplacement, Epreuve1, Releve, run_epreuve2
+from .outils import Hauteur, Obstacles
 
 MODES_SANS_MISSION = ('attente', 'epreuve2')   # modes traités directement par _step
 # Modes que la reprise en main par le pilote n'arrête pas : takeoff passe lui-même en GUIDED, land en LAND

@@ -56,7 +56,7 @@ class CarteClient:
         self.drone = drone
         p = node.get_parameter
         self.camera_sol = Camera(p('camera_sol_position').value, p('camera_sol_rotation').value)
-        # Prête pour le futur nœud de la caméra avant (reperes.point_map, missions/centrer.py) : aucun abonnement
+        # Prête pour le futur nœud de la caméra avant (reperes.point_map, outils/centrer.py) : aucun abonnement
         self.camera_avant = Camera(p('camera_avant_position').value, p('camera_avant_rotation').value)
         self.age_pose_max = p('age_pose_max').value
         self.distance_max = p('distance_max').value

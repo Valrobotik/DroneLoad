@@ -1,4 +1,4 @@
-"""Tests de l'outil Trajet (missions/trajet.py) et de son orientation vers la route, sans ROS.
+"""Tests de l'outil Trajet (outils/trajet.py) et de son orientation vers la route, sans ROS.
 
 Lancement : python3 tests/run.py unitaires (ou python3 -m pytest tests/unitaires, ou python3 <ce fichier>)
 """
@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'drone' / 'src' / 'droneload_vol'))   # paquet droneload_vol
-from droneload_vol.missions.trajet import VITESSE_AVEUGLE, Trajet  # noqa: E402
+from droneload_vol.outils.trajet import VITESSE_AVEUGLE, Trajet  # noqa: E402
 
 PAS = 0.05   # s, comme main_node (20 Hz)
 

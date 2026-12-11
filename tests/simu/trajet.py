@@ -22,7 +22,8 @@ from rclpy.qos import qos_profile_sensor_data
 
 from commun import DRONE_YAML, UWB_ATTENDU, Etapes, Radio, attendre, param_drone, verifier_uwb
 from droneload_vol.mavros import MavrosDrone
-from droneload_vol.missions import Decollage, Hauteur, Trajet
+from droneload_vol.missions import Decollage
+from droneload_vol.outils import Hauteur, Trajet
 from droneload_vol.reperes import cap_quaternion
 
 ECART_CAP = math.radians(10)
