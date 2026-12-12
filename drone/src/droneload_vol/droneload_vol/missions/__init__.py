@@ -17,5 +17,6 @@ from .deplacement import Deplacement
 from .epreuve1 import Epreuve1
 from .epreuve2 import run_epreuve2
 from .releve import Releve
+from .largage import Largage
 
 __all__ = ['Atterrissage', 'Decollage', 'Deplacement', 'Epreuve1', 'Releve', 'run_epreuve2']
