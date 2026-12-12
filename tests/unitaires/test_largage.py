@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'drone' / 'src' / 'droneload_vol'))   # paquet droneload_vol
-from droneload_vol.missions.largage import DELAI_HAUTEUR, DUREE_OUVERTURE, Largage  # noqa: E402
+from droneload_vol.missions.largage import (DELAI_HAUTEUR, DUREE_OUVERTURE, HAUTEUR_LARGAGE,  # noqa: E402
+                                            HAUTEUR_REMONTEE, Largage)
 from droneload_vol.outils.hauteur import DELAI_PERTE  # noqa: E402
 
 PAS = 0.05   # s, comme main_node (20 Hz)
@@ -62,8 +63,8 @@ def test_largage_complet():
     d, m = Drone(z=1.6), Largage(Log())
     _, ouvertures = voler(m, d, 30)
     assert m.state == 'TERMINE'
-    assert len(ouvertures) == 1 and abs(ouvertures[0][1] - 1.0) < 0.05   # crochet ouvert une fois, à 1 m
-    assert abs(d.z - 1.6) < 0.05 and d.horizontal == 0.0                 # remonté, sans bouger à l'horizontale
+    assert len(ouvertures) == 1 and abs(ouvertures[0][1] - HAUTEUR_LARGAGE) < 0.05   # crochet ouvert une fois
+    assert abs(d.z - HAUTEUR_REMONTEE) < 0.05 and d.horizontal == 0.0   # remonté, sans bouger à l'horizontale
 
 
 def test_crochet_ouvert_drone_immobile():
@@ -78,9 +79,10 @@ def test_crochet_ouvert_drone_immobile():
 
 
 def test_monte_si_trop_bas():
-    d, m = Drone(z=0.7), Largage(Log())
+    d, m = Drone(z=0.55), Largage(Log())
     _, ouvertures = voler(m, d, 30)
-    assert m.state == 'TERMINE' and abs(ouvertures[0][1] - 1.0) < 0.05 and abs(d.z - 0.7) < 0.05
+    assert m.state == 'TERMINE' and abs(ouvertures[0][1] - HAUTEUR_LARGAGE) < 0.05
+    assert abs(d.z - HAUTEUR_REMONTEE) < 0.05
 
 
 def test_refuse_si_pose_ou_hors_guided():
@@ -121,7 +123,7 @@ def test_reset_repart_du_debut():
     assert m.state is None and m.hauteur.cible is None and not m.ouvrir_crochet
     d.z = 1.4
     _, ouvertures = voler(m, d, 30, now=100)
-    assert m.state == 'TERMINE' and len(ouvertures) == 1 and abs(d.z - 1.4) < 0.05
+    assert m.state == 'TERMINE' and len(ouvertures) == 1 and abs(d.z - HAUTEUR_REMONTEE) < 0.05
 
 
 def test_attente_apres_ouverture():
@@ -136,6 +138,12 @@ def test_attente_apres_ouverture():
         m.run(d, t)
         t += PAS
     assert m.state == 'MONTEE' and t - PAS - ouverture >= DUREE_OUVERTURE - 1e-9
+
+
+def test_hauteurs_reglables():
+    d, m = Drone(z=1.6), Largage(Log(), hauteur_largage=0.9, hauteur_remontee=1.5)
+    _, ouvertures = voler(m, d, 30)
+    assert m.state == 'TERMINE' and abs(ouvertures[0][1] - 0.9) < 0.05 and abs(d.z - 1.5) < 0.05
 
 
 if __name__ == '__main__':

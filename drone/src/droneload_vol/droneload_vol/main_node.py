@@ -55,7 +55,7 @@ class MainNode(Node):
         super().__init__('main_node')
         self.declare_parameter('rate', 20.0)
         self.declare_parameter('takeoff_altitude', 1.0)
-        self.declare_parameter('hauteur_largage', 1.0)   # m au-dessus du départ (EKF), mission largage
+        self.declare_parameter('hauteur_largage', 0.75)   # m au-dessus du départ (EKF), mission largage
         self.declare_parameter('image_width', 640)
         self.declare_parameter('ekf_origin', [45.7838, 4.8722, 170.0])
         self.declare_parameter('delai_source', 1.0)     # s : position UWB plus vieille = position non fiable
@@ -103,7 +103,8 @@ class MainNode(Node):
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
-        self.largage = Largage(log, Hauteur(log, *bornes), self.get_parameter('hauteur_largage').value)
+        self.largage = Largage(log, Hauteur(log, *bornes), self.get_parameter('hauteur_largage').value,
+                               self.get_parameter('takeoff_altitude').value)
         self.image_width = self.get_parameter('image_width').value
         # Mode -> mission. Une nouvelle mission s'ajoute ici : reset() à chaque demande de mode, pause et
         # abandon automatiques si besoin_position, run(drone, now) à chaque tick, state publié

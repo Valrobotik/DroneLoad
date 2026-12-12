@@ -8,7 +8,7 @@ mission commence drone centré). Étapes :
 - set_mode largage : largage:DESCENTE, puis largage:LARGAGE à hauteur_largage (paramètre de main_node),
   crochet ouvert par la mission, objet lâché ;
 - premier contact de l'objet sur l'ArUco 0 (vérité Gazebo) ;
-- largage:TERMINE, drone remonté à HAUTEUR_DEPART ; atterrissage.
+- largage:TERMINE, drone remonté à takeoff_altitude ; atterrissage.
 Hauteurs mesurées sur la vérité Gazebo, par rapport au drone posé au départ (≈ hauteur de l'EKF).
 
 Lancement : python3 tests/run.py largage_mission, qui prépare la simu. À la main : simu lancée avec le code du
@@ -21,7 +21,7 @@ import time
 
 import rclpy
 
-from commun import Etapes, Radio, param_drone
+from commun import TAKEOFF_ALT, Etapes, Radio, param_drone
 from largage import CIBLE, CIBLE_COTE, CIBLE_XY, LargageTest
 
 HAUTEUR_DEPART = 1.6     # m au-dessus du départ : hauteur avant le largage
@@ -96,8 +96,8 @@ def main():
 
         if step('largage:TERMINE', attendre_etat('largage:TERMINE', DELAI)):
             z = hauteur()
-            step(f'remonté à la hauteur de départ ({avant:.2f} m ± {TOLERANCE} m) : {z:.2f} m',
-                 abs(z - avant) < TOLERANCE)
+            step(f'remonté à takeoff_altitude ({TAKEOFF_ALT:.2f} m ± {TOLERANCE} m) : {z:.2f} m',
+                 abs(z - TAKEOFF_ALT) < TOLERANCE)
 
         node.mqtt.set_mode('land')
         step('atterrissage et désarmement', node.wait_for(lambda: not node.state.armed, 60))

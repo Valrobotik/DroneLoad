@@ -6,7 +6,7 @@ main_node:
   ros__parameters:
     rate: 20.0                    # Hz, cadence des missions
     takeoff_altitude: 1.0         # m au-dessus du départ (hauteur des pieds)
-    hauteur_largage: 1.0          # m au-dessus du départ (EKF), mission largage ; bornée par hauteur_min et hauteur_max
+    hauteur_largage: 0.75         # m au-dessus du départ (EKF), mission largage (puis remontée à takeoff_altitude) ; bornée par hauteur_min et hauteur_max
     source_hauteur: lidar         # capteur de hauteur de l'EKF au démarrage : lidar ou baro
     hauteur_min: 0.5              # m au-dessus du départ, bornes des hauteurs visées (outils/hauteur.py)
     hauteur_max: 2.0              # m ; à confirmer : hauteur du filet inconnue

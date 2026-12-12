@@ -1,13 +1,15 @@
 from ..outils.hauteur import Hauteur
 
-HAUTEUR_LARGAGE = 1.0       # m au-dessus du départ (EKF, get_hauteur), par défaut : paramètre hauteur_largage de drone.yaml
+HAUTEUR_LARGAGE = 0.75      # m au-dessus du départ (EKF, get_hauteur), par défaut : paramètre hauteur_largage de drone.yaml
+HAUTEUR_REMONTEE = 1.0      # m, par défaut : takeoff_altitude de drone.yaml (hauteur de vol après le largage)
 DELAI_HAUTEUR = 30.0        # s pour atteindre une hauteur (descente, remontée), puis ECHEC
 STABLE_DUREE = 0.5          # s à la hauteur visée avant de passer à la suite (crochet ouvert drone immobile)
 DUREE_OUVERTURE = 1.5       # s : attente après ouverture du crochet pour laisser tomber l'objet
 
 
 class Largage:
-    """Descend (ou monte) à hauteur_largage (paramètre de drone.yaml), ouvre le crochet, puis remonte à la hauteur de départ.
+    """Descend (ou monte) à hauteur_largage (paramètre de drone.yaml), ouvre le crochet, puis remonte à
+    hauteur_remontee (takeoff_altitude de drone.yaml).
 
     Commence drone déjà centré sur la cible : seule la hauteur change, la vitesse horizontale demandée est
     nulle (centrage en continu pendant la descente : plus tard). Hauteur de l'EKF par l'outil Hauteur.
@@ -25,16 +27,16 @@ class Largage:
 
     besoin_position = False
 
-    def __init__(self, log, hauteur=None, hauteur_largage=HAUTEUR_LARGAGE):
+    def __init__(self, log, hauteur=None, hauteur_largage=HAUTEUR_LARGAGE, hauteur_remontee=HAUTEUR_REMONTEE):
         self.log = log
         self.hauteur = hauteur or Hauteur(log)
         self.hauteur_largage = hauteur_largage
+        self.hauteur_remontee = hauteur_remontee
         self.reset()
 
     def reset(self):
         self.state = None
         self.hauteur.oublier()
-        self.hauteur_initiale = None
         self.debut = None          # heure du début de la descente ou de la remontée
         self.atteinte = None       # heure depuis laquelle la hauteur visée est tenue
         self.crochet_ouvert_at = None
@@ -94,13 +96,6 @@ class Largage:
             self.log.info(f'[LARGAGE] demandé à {self.hauteur_largage:.2f} m')
             self._aller_a(self.hauteur_largage, 'DESCENTE', now)
 
-        if self.hauteur_initiale is None:
-            # Première hauteur connue : le drone n'a pas encore bougé (vz nulle tant qu'elle est inconnue)
-            z = drone.get_hauteur()
-            if z is not None:
-                self.hauteur_initiale = z
-                self.log.info(f'[LARGAGE] hauteur de départ : {z:.2f} m')
-
         if self.state == 'DESCENTE':
             if self._tenir(drone, now):
                 self.ouvrir_crochet = True
@@ -113,12 +108,12 @@ class Largage:
         elif self.state == 'LARGAGE':
             self._tenir(drone, now)
             if self.state != 'ECHEC' and now - self.crochet_ouvert_at >= DUREE_OUVERTURE:
-                self._aller_a(self.hauteur_initiale, 'MONTEE', now)
+                self._aller_a(self.hauteur_remontee, 'MONTEE', now)
 
         elif self.state == 'MONTEE':
             if self._tenir(drone, now):
-                self.log.info(f'[LARGAGE] hauteur de départ retrouvée ({self.hauteur.cible:.2f} m) : terminé')
+                self.log.info(f'[LARGAGE] remonté à {self.hauteur.cible:.2f} m : terminé')
                 self._set_state('TERMINE')
             elif self.state != 'ECHEC' and now - self.debut > DELAI_HAUTEUR:
-                self._echec(drone, f'{self.hauteur_initiale:.2f} m non retrouvés en {DELAI_HAUTEUR:.0f} s '
+                self._echec(drone, f'{self.hauteur_remontee:.2f} m non atteints en {DELAI_HAUTEUR:.0f} s '
                                    f'(hauteur : {drone.get_hauteur()})')
