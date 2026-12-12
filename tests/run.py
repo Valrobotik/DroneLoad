@@ -50,7 +50,7 @@ class Test:
 
 
 TESTS = {
-    'unitaires': Test('changements de repère de la carte, hauteur, trajet, obstacles, centrer, sans ROS ni simu (pytest)'),
+    'unitaires': Test('changements de repère de la carte, hauteur, trajet, obstacles, centrer, largage, sans ROS ni simu (pytest)'),
     'smoke': Test('autopilote seul : MAVROS, capteurs, décollage, stationnaire, atterrissage',
                   'python3 tests/simu/smoke.py', drone=False),
     'mission': Test('code du drone : 2 cycles décollage / attente / atterrissage par MQTT, ArUco 0',
@@ -61,6 +61,8 @@ TESTS = {
                             'redémarrage', 'python3 tests/simu/carte_mouvement.py', conteneur='drone', uwb=True),
     'largage': Test('largage : objet accroché sous le drone, lâché par set_hook au-dessus de l\'ArUco 0, premier '
                     'contact sur la cible, hauteur tenue', 'python3 tests/simu/largage.py'),
+    'largage_mission': Test('mission largage : descente à hauteur_largage, crochet ouvert par la mission, premier '
+                             'contact sur la cible, remontée', 'python3 tests/simu/largage_mission.py'),
     'position': Test('perte de position en mission : pause, recalage, abandon, reprise en main par le pilote',
                      'python3 tests/simu/position.py', uwb=True),
     'uwb': Test('position UWB dans l\'EKF : stationnaire, sauts, carrés, pannes, jeu de secours 3',
@@ -85,7 +87,7 @@ TESTS = {
 }
 SUITES = {
     'base': ['unitaires', 'smoke', 'mission', 'carte', 'hauteur', 'hauteur_outil', 'trajet', 'centrer',
-             'largage'],
+             'largage', 'largage_mission'],
     'avec_uwb': ['uwb', 'uwb_cap', 'position', 'carte_uwb', 'carte_mouvement', 'hauteur_uwb', 'hauteur_outil_uwb',
                  'trajet_uwb', 'centrer_uwb', 'uwb_pilote'],
 }

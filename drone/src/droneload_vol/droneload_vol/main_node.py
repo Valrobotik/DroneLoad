@@ -1,9 +1,11 @@
 """Nœud principal du drone : lit le mode demandé (depuis le dashboard, via mqtt_server) et fait
 avancer la mission correspondante d'un pas à chaque tick (20 Hz).
 
-Modes : attente, takeoff, land, epreuve1, epreuve2, deplacement, releve, centrer_aruco. À chaque demande de mode, même
-identique au mode en cours, la mission est réinitialisée : une 2e demande de décollage ou d'atterrissage
-repart du début. Les modes qui ne pilotent pas le drone (attente, epreuve1) le tiennent en stationnaire.
+Modes : attente, takeoff, land, epreuve1, epreuve2, deplacement, releve, centrer_aruco, largage. À chaque
+demande de mode, même identique au mode en cours, la mission est réinitialisée : une 2e demande de décollage
+ou d'atterrissage repart du début. Les modes qui ne pilotent pas le drone (attente, epreuve1) le tiennent en
+stationnaire. /hook/cmd n'est publié que par main_node : epreuve1, ou une mission qui met ouvrir_crochet à vrai
+(largage).
 
 Missions : table self.missions (mode -> objet). Une mission standard a reset(), state et run(drone, now) ;
 pour en ajouter une : l'écrire dans missions/, puis une ligne dans self.missions (rien d'autre à brancher).
@@ -35,7 +37,8 @@ from vision_msgs.msg import Detection2DArray
 
 from .carte_client import CarteClient, declarer_parametres
 from .mavros import MavrosDrone
-from .missions import Atterrissage, CentrerAruco, Decollage, Deplacement, Epreuve1, Releve, run_epreuve2
+from .missions import (Atterrissage, CentrerAruco, Decollage, Deplacement, Epreuve1, Largage, Releve,
+                       run_epreuve2)
 from .outils import Hauteur, Obstacles
 
 MODES_SANS_MISSION = ('attente', 'epreuve2')   # modes traités directement par _step
@@ -52,6 +55,7 @@ class MainNode(Node):
         super().__init__('main_node')
         self.declare_parameter('rate', 20.0)
         self.declare_parameter('takeoff_altitude', 1.0)
+        self.declare_parameter('hauteur_largage', 1.0)   # m au-dessus du départ (EKF), mission largage
         self.declare_parameter('image_width', 640)
         self.declare_parameter('ekf_origin', [45.7838, 4.8722, 170.0])
         self.declare_parameter('delai_source', 1.0)     # s : position UWB plus vieille = position non fiable
@@ -99,7 +103,7 @@ class MainNode(Node):
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
-        self.largage = Largage(log, self.hook_pub)
+        self.largage = Largage(log, Hauteur(log, *bornes), self.get_parameter('hauteur_largage').value)
         self.image_width = self.get_parameter('image_width').value
         # Mode -> mission. Une nouvelle mission s'ajoute ici : reset() à chaque demande de mode, pause et
         # abandon automatiques si besoin_position, run(drone, now) à chaque tick, state publié
@@ -107,7 +111,7 @@ class MainNode(Node):
             'takeoff': self.decollage,
             'land': self.atterrissage,
             'epreuve1': self.epreuve1,
-            'largage':self.largage,
+            'largage': self.largage,
             'deplacement': self.deplacement,
             'releve': self.releve,
             'centrer_aruco': self.centrer_aruco,
@@ -293,6 +297,10 @@ class MainNode(Node):
             state = self.epreuve1.state if self.target_class else 'SANS_CIBLE'
         elif mission is not None:
             mission.run(drone, now)
+            if getattr(mission, 'ouvrir_crochet', False):   # demande de la mission (largage) : seul main_node publie
+                mission.ouvrir_crochet = False
+                self.get_logger().info(f'Mission {self.mode} : ouverture du crochet')
+                self.hook_pub.publish(Bool(data=True))
             state = mission.state
         elif self.mode == 'epreuve2':
             fresh = now - self.detections_time < DETECTIONS_MAX_AGE

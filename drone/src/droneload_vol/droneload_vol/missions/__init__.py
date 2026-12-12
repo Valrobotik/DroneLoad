@@ -19,7 +19,7 @@ from .decollage import Decollage
 from .deplacement import Deplacement
 from .epreuve1 import Epreuve1
 from .epreuve2 import run_epreuve2
-from .releve import Releve
 from .largage import Largage
+from .releve import Releve
 
-__all__ = ['Atterrissage', 'CentrerAruco', 'Decollage', 'Deplacement', 'Epreuve1', 'Releve', 'run_epreuve2']
+__all__ = ['Atterrissage', 'CentrerAruco', 'Decollage', 'Deplacement', 'Epreuve1', 'Largage', 'Releve', 'run_epreuve2']
