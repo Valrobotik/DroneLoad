@@ -71,6 +71,7 @@ class MainNode(Node):
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
+        self.largage = Largage(log, self.hook_pub)
         self.image_width = self.get_parameter('image_width').value
         # Mode -> mission. Une nouvelle mission s'ajoute ici : reset() à chaque demande de mode, pause et
         # abandon automatiques si besoin_position, run(drone, now) à chaque tick, state publié
@@ -78,6 +79,7 @@ class MainNode(Node):
             'takeoff': self.decollage,
             'land': self.atterrissage,
             'epreuve1': self.epreuve1,
+            'largage':self.largage,
             'deplacement': self.deplacement,
             'releve': self.releve,
         }
