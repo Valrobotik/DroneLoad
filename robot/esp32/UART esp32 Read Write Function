@@ -1,0 +1,52 @@
+// C++ code
+//
+//def des broches
+const int Write = 7;
+const int Read = 8;
+
+//def Variables
+String lettre = "";
+  
+bool going_left = false;
+bool going_right = false;
+bool check1 = false;
+bool check2 = false;
+
+String message;
+float n=0;
+
+
+void setup()
+{
+ Serial.begin (9600);
+ pinMode(Write, OUTPUT);
+ pinMode(Read, INPUT);
+}
+  
+void loop() 
+{
+    Serial.read();
+    if (lettre == "N")
+    {
+      if (going_left == true)
+      {
+        Serial.write("G");
+      }
+      else if (going_right == true)
+      {
+        Serial.write("D");
+      }
+    }
+
+    if (lettre == "F" & check1==false)
+    {
+      check1 = true;
+      Serial.write("A");
+    }
+    
+    if (lettre == "S" & check2==false)
+    {
+      check2 = true;
+      Serial.write("A");
+    }
+}
