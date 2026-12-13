@@ -39,7 +39,7 @@ from .carte_client import CarteClient, declarer_parametres
 from .mavros import MavrosDrone
 from .missions import (Atterrissage, CentrerAruco, Decollage, Deplacement, Epreuve1, Largage, Releve,
                        run_epreuve2)
-from .outils import Hauteur, Obstacles
+from .outils import Centrer, Hauteur, Obstacles, Trajet
 
 MODES_SANS_MISSION = ('attente', 'epreuve2')   # modes traités directement par _step
 # Modes que la reprise en main par le pilote n'arrête pas : takeoff passe lui-même en GUIDED, land en LAND
@@ -71,7 +71,7 @@ class MainNode(Node):
         self.declare_parameter('hauteur_max', 2.0)      # m au-dessus du départ
         self.declare_parameter('retard_camera_avant', 0.0)   # s entre la prise de l'image et sa réception
         self.declare_parameter('obstacles', False)      # évitement des obstacles (/obstacles/scan) ; pas encore de capteur
-
+      
         log = self.get_logger()
         source = self.get_parameter('source_hauteur').value
         if source not in ('lidar', 'baro'):
@@ -103,8 +103,15 @@ class MainNode(Node):
         self.decollage = Decollage(log, self.get_parameter('takeoff_altitude').value)
         self.atterrissage = Atterrissage(log)
         self.epreuve1 = Epreuve1(log)
-        self.largage = Largage(log, Hauteur(log, *bornes), self.get_parameter('hauteur_largage').value,
-                               self.get_parameter('takeoff_altitude').value)
+        crochet_pos = tuple(self.get_parameter('crochet_position').value)
+        v_max = self.get_parameter('vitesse_max').value
+        prec = self.get_parameter('precision').value
+        centrer_largage = Centrer(log, camera='sol', point_drone=crochet_pos)
+        trajet_largage = Trajet(log, v_max, prec, obstacles=self.obstacles)
+        self.largage = Largage(log, Hauteur(log, *bornes), carte=self.carte,
+                       centrer=centrer_largage, trajet=trajet_largage,
+                       hauteur_largage=self.get_parameter('hauteur_largage').value,
+                       hauteur_remontee=self.get_parameter('takeoff_altitude').value)
         self.image_width = self.get_parameter('image_width').value
         # Mode -> mission. Une nouvelle mission s'ajoute ici : reset() à chaque demande de mode, pause et
         # abandon automatiques si besoin_position, run(drone, now) à chaque tick, state publié
@@ -172,6 +179,7 @@ class MainNode(Node):
         self.target_class = msg.data
         self.epreuve1.reset()
         self.centrer_aruco.set_classe(msg.data)   # identifiant d'ArUco (mode centrer_aruco) ; ignoré s'il n'est pas numérique
+        self.largage.classe_cible = msg.data
 
     def _on_target_point(self, msg):
         z = msg.z if msg.z > 0 else None   # 0 : hauteur actuelle gardée
